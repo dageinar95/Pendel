@@ -10,7 +10,7 @@
 <!-- {#each list as item} repeats the markup once per item, like a for-loop. -->
 <ul class="chips">
   {#each legs as leg, index}
-    {#if index > 0}<li class="arrow" aria-hidden="true">›</li>{/if}
+    {#if index > 0}<li class="arrow" aria-hidden="true">→</li>{/if}
     <!-- data-mode lets the CSS below pick a colour per transport mode. -->
     <li class="chip" data-mode={leg.mode}>
       {modeLabel(leg.mode)}

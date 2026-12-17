@@ -2,7 +2,7 @@
   // The collapsed form of the route: everything on one (wrapping) line, e.g.
   // "🚶 → Rognebærlia → Buss 81 → Myrvoll stasjon → Tog L2 → Oslo S" (the start is left out).
   import type { Trip } from '../entur'
-  import { buildCompactRoute, buildTimeline } from '../timeline'
+  import { buildCompactRoute, buildTimeline, type CompactRouteItem } from '../timeline'
   import { modeLabel } from '../trips'
 
   interface Props {
@@ -14,35 +14,58 @@
   let { trip, startName, endName }: Props = $props()
 
   const items = $derived(buildCompactRoute(buildTimeline(trip, startName, endName)))
+  const first = $derived(items[0])
+  const rest = $derived(items.slice(1))
 </script>
 
-<ol class="route">
-  {#each items as item, index}
-    {#if index > 0}<li class="arrow" aria-hidden="true">→</li>{/if}
-    {#if item.kind === 'place'}
-      <li class="place">{item.name}</li>
-    {:else if item.kind === 'walk'}
-      <li class="walk" aria-label="Gå">🚶</li>
-    {:else}
-      <li class="chip" data-mode={item.mode}>
-        {modeLabel(item.mode)}
-        {#if item.lineCode}<strong>{item.lineCode}</strong>{/if}
+<!-- A snippet is a reusable piece of markup inside this component, like a small
+     private method that returns HTML. {@render item(x)} below "calls" it. -->
+{#snippet item(entry: CompactRouteItem)}
+  {#if entry.kind === 'place'}
+    <span class="place">{entry.name}</span>
+  {:else if entry.kind === 'walk'}
+    <span class="walk" aria-label="Gå">🚶</span>
+  {:else}
+    <span class="chip" data-mode={entry.mode}>
+      {modeLabel(entry.mode)}
+      {#if entry.lineCode}<strong>{entry.lineCode}</strong>{/if}
+    </span>
+  {/if}
+{/snippet}
+
+{#if first}
+  <ol class="route">
+    <li class="step">{@render item(first)}</li>
+    {#each rest as entry}
+      <!-- Each arrow is kept together with the item after it. When the pair doesn't
+           fit, the whole pair moves to the next line, so every new line starts
+           with an arrow at the left edge. -->
+      <li class="step">
+        <span class="arrow" aria-hidden="true">→</span>
+        {@render item(entry)}
       </li>
-    {/if}
-  {/each}
-</ol>
+    {/each}
+  </ol>
+{/if}
 
 <style>
   .route {
     display: flex;
     flex-wrap: wrap; /* continue on the next line when it doesn't fit */
-    align-items: center;
     gap: 0.375rem;
     margin: 0;
     padding: 0;
     list-style: none;
     font-size: 0.9375rem;
     text-align: left;
+  }
+
+  /* Same minimum height for every step, so text and the taller chips line up. */
+  .step {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 1.75rem;
   }
 
   .place {

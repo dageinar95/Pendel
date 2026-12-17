@@ -19,7 +19,7 @@
       {#if delay > 0}<span class="delay">+{delay}</span>{/if}
     </span>
   </div>
-  <LineChips {trip} />
+  <div class="lines"><LineChips {trip} /></div>
   <span class="duration">{formatDuration(duration)}</span>
 </li>
 
@@ -27,7 +27,9 @@
   .row {
     display: grid;
     /* three columns: time info, chips (takes the free space), duration */
-    grid-template-columns: 6.5rem 1fr auto;
+    /* minmax(0, 1fr): the chips column may shrink below its content's width, so
+       long content is cut off instead of pushing into the duration column. */
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.75rem;
     padding: 0.875rem 1rem;
@@ -52,6 +54,10 @@
 
   .delay {
     color: var(--warning);
+  }
+
+  .lines {
+    overflow: hidden; /* cut off chips that don't fit, rather than overlap */
   }
 
   .duration {
