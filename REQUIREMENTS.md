@@ -28,3 +28,10 @@ Open the app -> instantly see the fastest way from A to B. No buttons, no menus.
 - Widgets: iOS does not support home-screen widgets for PWAs. Possible workaround later: an iOS Shortcut widget.
 - Device support depends on iOS version, not hardware: target iOS 16.4+ (the last 5 iPhone generations all run iOS 17+).
 - Choosing a direction automatically: time of day, current location, or both.
+- Possible future backend (tentative, not planned for the MVP):
+  - GitHub Pages is static-only and Actions cannot serve requests, so a backend would need a separate host. The frontend stays on Pages and settings stay in `localStorage`.
+  - Let the backend own the Entur integration (the PWA would call the backend instead of Entur).
+  - Language: owner prefers Kotlin but is open to others if that gives faster cold starts and easier free hosting. Leading option: TypeScript on Cloudflare Workers (near-instant cold starts, generous free tier, same language and shared types as the frontend). Fallbacks: Go on Cloud Run (fast startup) or Kotlin on Cloud Run as a GraalVM native image.
+  - Reasons that would justify it: push notifications (needs stored subscriptions), caching/aggregation, shared data across devices.
+  - Hosting candidates for Kotlin/JVM with a free tier: Google Cloud Run (scales to zero; JVM cold starts are slow unless built as a GraalVM native image), Render (free instances sleep when idle). Cloudflare Workers is free and fast but does not run the JVM.
+  - To keep the switch cheap: all Entur calls go through one module in `src/lib/`, so it can later be replaced by calls to the backend.
