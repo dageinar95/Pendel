@@ -28,6 +28,7 @@ const SAMPLE_RESPONSE = {
               mode: 'rail',
               aimedStartTime: '2026-12-17T13:24:00+01:00',
               expectedStartTime: '2026-12-17T13:26:00+01:00',
+              aimedEndTime: '2026-12-17T13:34:00+01:00',
               expectedEndTime: '2026-12-17T13:36:00+01:00',
               realtime: true,
               distance: 17476,
@@ -39,6 +40,7 @@ const SAMPLE_RESPONSE = {
               mode: 'foot',
               aimedStartTime: '2026-12-17T13:36:00+01:00',
               expectedStartTime: '2026-12-17T13:36:00+01:00',
+              aimedEndTime: '2026-12-17T13:40:00+01:00',
               expectedEndTime: '2026-12-17T13:42:00+01:00',
               realtime: false,
               distance: 276.5,
@@ -94,6 +96,8 @@ describe('parseTripResponse', () => {
     expect(train.toPlatform).toBe('4')
     expect(train.distanceMeters).toBe(17476)
     expect(train.realtime).toBe(true)
+    expect(train.aimedArrival).toEqual(new Date('2026-12-17T12:34:00Z')) // scheduled, before the delay
+    expect(train.expectedArrival).toEqual(new Date('2026-12-17T12:36:00Z'))
   })
 
   it('gives walking legs no line and no platform', () => {

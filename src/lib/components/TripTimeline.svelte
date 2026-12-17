@@ -2,7 +2,7 @@
   // The step-by-step route on the main card: places down the left, with the
   // walks and rides between them drawn as a vertical line.
   import type { Trip } from '../entur'
-  import { formatClock } from '../time'
+  import Clock from './Clock.svelte'
   import { buildTimeline, formatDistance, platformWord } from '../timeline'
   import { modeLabel } from '../trips'
 
@@ -24,7 +24,7 @@
     <!-- `entry.kind` says which type it is; inside each branch TypeScript knows the fields. -->
     {#if entry.kind === 'place'}
       <li class="place">
-        <span class="time">{formatClock(entry.time)}</span>
+        <span class="time"><Clock expected={entry.time} aimed={entry.aimedTime} /></span>
         <span class="marker" aria-hidden="true"></span>
         <span class="text">
           <span class="name">{entry.name}</span>

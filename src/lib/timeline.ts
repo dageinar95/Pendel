@@ -13,8 +13,10 @@ import type { Leg, Trip } from './entur'
 export interface TimelinePlace {
   kind: 'place'
   name: string
-  /** When you leave this place (for the destination: when you arrive). */
+  /** When you leave this place (for the destination: when you arrive), including delays. */
   time: Date
+  /** The same as `time`, but as scheduled. Compared with `time` to colour delays. */
+  aimedTime: Date
   /** When you get here (for the start: when you leave). */
   arrivedAt: Date
   platform: string | null
@@ -60,6 +62,7 @@ export function buildTimeline(trip: Trip, startName: string, endName?: string): 
     kind: 'place',
     name: startName,
     time: first.expectedDeparture,
+    aimedTime: first.aimedDeparture,
     arrivedAt: first.expectedDeparture,
     platform: first.platform,
     waitMinutes: 0,
@@ -76,6 +79,7 @@ export function buildTimeline(trip: Trip, startName: string, endName?: string): 
         kind: 'place',
         name: leg.toName,
         time: next.expectedDeparture, // show when you leave, which is what you need to catch
+        aimedTime: next.aimedDeparture,
         arrivedAt: leg.expectedArrival,
         platform: next.platform ?? leg.toPlatform,
         waitMinutes: minutesBetween(leg.expectedArrival, next.expectedDeparture),
@@ -85,6 +89,7 @@ export function buildTimeline(trip: Trip, startName: string, endName?: string): 
         kind: 'place',
         name: endName ?? leg.toName, // `??` uses Entur's name when endName is not given
         time: leg.expectedArrival,
+        aimedTime: leg.aimedArrival,
         arrivedAt: leg.expectedArrival,
         platform: leg.toPlatform,
         waitMinutes: 0,
@@ -154,6 +159,7 @@ function mergePlaces(
     kind: 'place',
     name,
     time: second.time, // when you leave from the merged place
+    aimedTime: second.aimedTime,
     arrivedAt: first.arrivedAt, // when you first got to the station
     platform: second.platform ?? first.platform, // the platform you leave from matters most
     // At the destination there is no next leg, so no transfer time.

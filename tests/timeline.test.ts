@@ -36,6 +36,7 @@ function leg(fields: {
     distanceMeters: fields.distanceMeters ?? 0,
     aimedDeparture: at(fields.departs),
     expectedDeparture: at(fields.departs),
+    aimedArrival: at(fields.arrives),
     expectedArrival: at(fields.arrives),
     realtime: false,
   }
@@ -87,6 +88,7 @@ describe('buildTimeline', () => {
       kind: 'place',
       name: 'Myrvoll stasjon',
       time: at('15:06:00'),
+      aimedTime: at('15:06:00'), // no delay in this sample
       arrivedAt: at('14:57:30'),
       platform: '2',
       waitMinutes: 9, // 8.5 minutes, rounded
@@ -98,6 +100,7 @@ describe('buildTimeline', () => {
       kind: 'place',
       name: 'Oslo S',
       time: at('15:29:00'),
+      aimedTime: at('15:29:00'),
       arrivedAt: at('15:29:00'),
       platform: '7',
       waitMinutes: 0,
@@ -138,6 +141,37 @@ describe('stationKey', () => {
   })
 })
 
+describe('scheduled times on the timeline', () => {
+  // A train scheduled 13:00 -> 13:20 runs 3 minutes late; the bus after it is on time.
+  const lateTrain: Leg = {
+    ...leg({ mode: 'rail', from: 'Oslo S', to: 'Ski stasjon', departs: '13:03:00', arrives: '13:23:00' }),
+    aimedDeparture: at('13:00:00'),
+    aimedArrival: at('13:20:00'),
+  }
+  const bus = leg({ mode: 'bus', from: 'Ski stasjon', to: 'Kråkstad', departs: '13:30:00', arrives: '13:45:00' })
+  const timeline = buildTimeline(tripOf([lateTrain, bus]), 'Oslo S')
+
+  it('gives the start both the expected and the scheduled departure', () => {
+    expect(timeline[0]).toMatchObject({ time: at('13:03:00'), aimedTime: at('13:00:00') })
+  })
+
+  it('gives a transfer the scheduled departure of the next leg', () => {
+    expect(timeline[2]).toMatchObject({ name: 'Ski stasjon', time: at('13:30:00'), aimedTime: at('13:30:00') })
+  })
+
+  it('gives the destination the scheduled arrival', () => {
+    const late = tripOf([lateTrain])
+    expect(buildTimeline(late, 'Oslo S')[2]).toMatchObject({ time: at('13:23:00'), aimedTime: at('13:20:00') })
+  })
+
+  it('keeps the scheduled time of the place you leave from when merging a station', () => {
+    const lateBus: Leg = { ...bus, fromName: 'Ski stasjon jernbaneveien', expectedDeparture: at('13:32:00') }
+    const walk = leg({ mode: 'foot', from: 'Ski stasjon', to: 'Ski stasjon jernbaneveien', departs: '13:23:00', arrives: '13:27:00' })
+    const merged = buildTimeline(tripOf([lateTrain, walk, lateBus]), 'Oslo S')[2]
+    expect(merged).toMatchObject({ name: 'Ski stasjon', time: at('13:32:00'), aimedTime: at('13:30:00') })
+  })
+})
+
 describe('merging stops of the same station', () => {
   // Train to Ski stasjon, walk to the bus stop "Ski stasjon jernbaneveien", bus onwards.
   const TRAIN_WALK_BUS = tripOf([
@@ -153,6 +187,7 @@ describe('merging stops of the same station', () => {
       kind: 'place',
       name: 'Ski stasjon', // the shorter name: the station itself
       time: at('13:42:00'), // when the bus leaves
+      aimedTime: at('13:42:00'),
       arrivedAt: at('13:34:00'), // when the train got in
       platform: 'B', // where the bus leaves from
       waitMinutes: 8, // 4 min walk + 4 min wait

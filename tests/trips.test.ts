@@ -26,6 +26,7 @@ function leg(overrides: Partial<Leg>): Leg {
     distanceMeters: 0,
     aimedDeparture: time,
     expectedDeparture: time,
+    aimedArrival: time,
     expectedArrival: time,
     realtime: false,
     // "...overrides" copies the given fields over the defaults above.

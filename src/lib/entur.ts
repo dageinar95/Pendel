@@ -43,6 +43,8 @@ export interface Leg {
   aimedDeparture: Date
   /** Departure including real-time delays (equals aimed when there is no real-time data). */
   expectedDeparture: Date
+  /** Scheduled arrival. */
+  aimedArrival: Date
   expectedArrival: Date
   /** True when the expected times come from real-time data. */
   realtime: boolean
@@ -99,6 +101,7 @@ interface RawLeg {
   mode: string
   aimedStartTime: string
   expectedStartTime: string
+  aimedEndTime: string
   expectedEndTime: string
   realtime: boolean
   distance: number
@@ -179,6 +182,7 @@ query Trips($from: Location!, $to: Location!, $dateTime: DateTime, $count: Int) 
         mode
         aimedStartTime
         expectedStartTime
+        aimedEndTime
         expectedEndTime
         realtime
         distance
@@ -358,6 +362,7 @@ function parseLeg(raw: RawLeg): Leg {
     distanceMeters: raw.distance,
     aimedDeparture: new Date(raw.aimedStartTime),
     expectedDeparture: new Date(raw.expectedStartTime),
+    aimedArrival: new Date(raw.aimedEndTime),
     expectedArrival: new Date(raw.expectedEndTime),
     realtime: raw.realtime,
   }
