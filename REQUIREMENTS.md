@@ -1,4 +1,4 @@
-# RaskesteVeien: requirements and decisions
+# RaskesteVei: requirements and decisions
 
 Living document for product requirements and decisions. Technical working instructions live in CLAUDE.md.
 

@@ -3,8 +3,8 @@ import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-// GitHub Pages serves the app from https://<user>.github.io/RaskesteVeien/
-const base = '/RaskesteVeien/'
+// GitHub Pages serves the app from https://<user>.github.io/RaskesteVei/
+const base = '/RaskesteVei/'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -15,7 +15,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
-        name: 'Raskeste Veien',
+        name: 'Raskeste Vei',
         short_name: 'Raskeste',
         description: 'Den raskeste reisen, med en gang du åpner appen.',
         lang: 'nb',
