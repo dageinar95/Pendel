@@ -1,0 +1,8 @@
+# Line endings: store and check out text files with LF (Unix style) on every OS.
+# Overrides Git for Windows' core.autocrlf=true, so there are no CRLF warnings
+# and no line-ending-only diffs between Windows, macOS and the Linux CI runner.
+* text=auto eol=lf
+
+# Binary files: never touch their bytes.
+*.png binary
+*.ico binary
