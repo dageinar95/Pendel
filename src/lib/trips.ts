@@ -1,6 +1,6 @@
 // Logic for presenting trips: which one is "fastest", transfers, mode names.
 // Kept out of the components so it can be unit-tested.
-import type { Leg, StopSearchResult, Trip } from './entur'
+import type { Leg, PlaceSearchResult, Trip } from './entur'
 
 /**
  * Sorts trips so the one that gets you there first comes first.
@@ -49,13 +49,19 @@ export function modeLabel(mode: string): string {
   return MODE_LABELS[mode] ?? mode
 }
 
-/** Short description under a stop in search results, e.g. "Lillestrøm · Tog · Buss". */
-export function describeStop(stop: StopSearchResult): string {
+/**
+ * Short description under a search result:
+ * a stop gives "Lillestrøm · Tog · Buss", an address gives "Adresse · Oslo".
+ */
+export function describePlace(place: PlaceSearchResult): string {
   const parts: string[] = []
-  if (stop.locality) {
-    parts.push(stop.locality)
+  if (place.kind === 'address') {
+    parts.push('Adresse')
   }
-  for (const mode of stop.modes) {
+  if (place.locality) {
+    parts.push(place.locality)
+  }
+  for (const mode of place.modes) {
     parts.push(modeLabel(mode))
   }
   return parts.join(' · ')

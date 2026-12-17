@@ -1,6 +1,6 @@
 // The user's saved choices, kept in the browser's localStorage (a small
 // key/value store per website that survives restarts). No server involved.
-import type { Location } from './entur'
+import type { Location, PlaceSearchResult } from './entur'
 import { getCurrentPosition, type Coordinates } from './geolocation'
 
 // ---------------------------------------------------------------------------
@@ -12,10 +12,40 @@ export interface StopChoice {
   kind: 'stop'
   stopPlaceId: string
   name: string
+  // Where the stop is. Saved for new choices (needed to tell which saved place is
+  // nearest); `?` because stops saved by older versions of the app lack them.
+  latitude?: number
+  longitude?: number
 }
 
-/** One end of a trip: a chosen stop, or wherever the phone is right now. */
-export type PlaceChoice = StopChoice | { kind: 'currentLocation' }
+/** A chosen street address, e.g. a home address. Trips are planned from its coordinates. */
+export interface AddressChoice {
+  kind: 'address'
+  /** Entur's id for the address, used to tell two addresses apart. */
+  id: string
+  name: string
+  latitude: number
+  longitude: number
+}
+
+/** A place with a fixed position: a stop or an address. */
+export type FixedPlace = StopChoice | AddressChoice
+
+/** One end of a trip: a fixed place, or wherever the phone is right now. */
+export type PlaceChoice = FixedPlace | { kind: 'currentLocation' }
+
+/** A ready-made choice offered at the top of a search list, e.g. "🏠 Hjem". */
+export interface PlaceShortcut {
+  icon: string
+  label: string
+  place: FixedPlace
+}
+
+/** The user's own places, set on the settings page. Null until set. */
+export interface SavedPlaces {
+  home: FixedPlace | null
+  work: FixedPlace | null
+}
 
 /** Where trips go from and to. Either side is null until the user has chosen it. */
 export interface Route {
@@ -37,6 +67,11 @@ const TO_KEY = 'raskestevei.to'
 const OLD_START_KEY = 'raskestevei.startPoint'
 const RECENT_KEY = 'raskestevei.recentStops'
 const TIMELINE_EXPANDED_KEY = 'raskestevei.timelineExpanded'
+const HOME_KEY = 'raskestevei.home'
+const WORK_KEY = 'raskestevei.work'
+const AUTO_DIRECTION_KEY = 'raskestevei.autoDirectionByLocation'
+const LAST_HIDDEN_KEY = 'raskestevei.lastHiddenAt'
+const LAST_MANUAL_CHANGE_KEY = 'raskestevei.lastManualRouteChangeAt'
 
 /** How many recently used stops are kept in storage. */
 const MAX_RECENT_STORED = 5
@@ -47,9 +82,29 @@ export const MAX_RECENT_SHOWN = 3
 // Rules for places and routes (no storage involved, so easy to test)
 // ---------------------------------------------------------------------------
 
-/** Text to show for a place, e.g. "Oslo S" or "Min posisjon". */
+/** Text to show for a place, e.g. "Oslo S", "Karl Johans gate 1" or "Min posisjon". */
 export function placeLabel(place: PlaceChoice): string {
-  return place.kind === 'stop' ? place.name : 'Min posisjon'
+  return place.kind === 'currentLocation' ? 'Min posisjon' : place.name
+}
+
+/** Turns a search result into a place that can be saved. */
+export function placeFromSearchResult(result: PlaceSearchResult): FixedPlace {
+  if (result.kind === 'address') {
+    return {
+      kind: 'address',
+      id: result.id,
+      name: result.name,
+      latitude: result.latitude,
+      longitude: result.longitude,
+    }
+  }
+  return {
+    kind: 'stop',
+    stopPlaceId: result.id,
+    name: result.name,
+    latitude: result.latitude,
+    longitude: result.longitude,
+  }
 }
 
 /** True when both are the same stop, or both are "current location". Null never matches. */
@@ -60,7 +115,10 @@ export function samePlace(a: PlaceChoice | null, b: PlaceChoice | null): boolean
   if (a.kind === 'stop' && b.kind === 'stop') {
     return a.stopPlaceId === b.stopPlaceId
   }
-  return a.kind === b.kind
+  if (a.kind === 'address' && b.kind === 'address') {
+    return a.id === b.id
+  }
+  return a.kind === 'currentLocation' && b.kind === 'currentLocation'
 }
 
 /**
@@ -113,6 +171,9 @@ export async function placeToLocation(
   if (place.kind === 'stop') {
     return { kind: 'stop', stopPlaceId: place.stopPlaceId }
   }
+  if (place.kind === 'address') {
+    return { kind: 'coordinates', latitude: place.latitude, longitude: place.longitude }
+  }
   const position = await getPosition()
   return { kind: 'coordinates', latitude: position.latitude, longitude: position.longitude }
 }
@@ -153,6 +214,45 @@ export function saveRecentPlaces(recent: StopChoice[], storage: Storage = localS
   storage.setItem(RECENT_KEY, JSON.stringify(recent))
 }
 
+export function loadSavedPlaces(storage: Storage = localStorage): SavedPlaces {
+  return {
+    home: toFixedPlace(parsePlace(storage.getItem(HOME_KEY))),
+    work: toFixedPlace(parsePlace(storage.getItem(WORK_KEY))),
+  }
+}
+
+export function saveSavedPlaces(places: SavedPlaces, storage: Storage = localStorage): void {
+  savePlace(HOME_KEY, places.home, storage)
+  savePlace(WORK_KEY, places.work, storage)
+}
+
+/** Whether "choose direction from where I am" is on. On by default: only an explicit "false" turns it off. */
+export function loadAutoDirectionByLocation(storage: Storage = localStorage): boolean {
+  return storage.getItem(AUTO_DIRECTION_KEY) !== 'false'
+}
+
+export function saveAutoDirectionByLocation(enabled: boolean, storage: Storage = localStorage): void {
+  storage.setItem(AUTO_DIRECTION_KEY, String(enabled))
+}
+
+/** When the app was last put away (hidden), or null if never recorded. */
+export function loadLastHiddenAt(storage: Storage = localStorage): Date | null {
+  return loadDate(LAST_HIDDEN_KEY, storage)
+}
+
+export function saveLastHiddenAt(time: Date, storage: Storage = localStorage): void {
+  saveDate(LAST_HIDDEN_KEY, time, storage)
+}
+
+/** When the user last changed Fra/Til by hand, or null if never. */
+export function loadLastManualChangeAt(storage: Storage = localStorage): Date | null {
+  return loadDate(LAST_MANUAL_CHANGE_KEY, storage)
+}
+
+export function saveLastManualChangeAt(time: Date, storage: Storage = localStorage): void {
+  saveDate(LAST_MANUAL_CHANGE_KEY, time, storage)
+}
+
 /** Whether the main card shows every step (true) or the one-line route (false, the default). */
 export function loadTimelineExpanded(storage: Storage = localStorage): boolean {
   return storage.getItem(TIMELINE_EXPANDED_KEY) === 'true'
@@ -183,6 +283,21 @@ function savePlace(key: string, place: PlaceChoice | null, storage: Storage): vo
   }
 }
 
+/** Saves a time as milliseconds since 1970 (what Date.getTime() returns), as text. */
+function saveDate(key: string, time: Date, storage: Storage): void {
+  storage.setItem(key, String(time.getTime()))
+}
+
+/** Reads a time saved by saveDate, or null if missing or unreadable. */
+function loadDate(key: string, storage: Storage): Date | null {
+  const text = storage.getItem(key)
+  if (text === null) {
+    return null
+  }
+  const milliseconds = Number(text)
+  return Number.isFinite(milliseconds) ? new Date(milliseconds) : null
+}
+
 /** JSON.parse that gives null instead of throwing on missing or broken text. */
 function parseJson(text: string | null): unknown {
   if (text === null) {
@@ -193,6 +308,11 @@ function parseJson(text: string | null): unknown {
   } catch {
     return null
   }
+}
+
+/** Narrows a place to a fixed one: "current location" becomes null. */
+function toFixedPlace(place: PlaceChoice | null): FixedPlace | null {
+  return place === null || place.kind === 'currentLocation' ? null : place
 }
 
 /** Checks that a parsed value has the shape of a PlaceChoice, and copies only the known fields. */
@@ -207,7 +327,39 @@ function toPlaceChoice(value: unknown): PlaceChoice | null {
     return { kind: 'currentLocation' }
   }
   if (data.kind === 'stop' && typeof data.stopPlaceId === 'string' && typeof data.name === 'string') {
-    return { kind: 'stop', stopPlaceId: data.stopPlaceId, name: data.name }
+    const stop: StopChoice = { kind: 'stop', stopPlaceId: data.stopPlaceId, name: data.name }
+    if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
+      stop.latitude = data.latitude
+      stop.longitude = data.longitude
+    }
+    return stop
+  }
+  if (
+    data.kind === 'address' &&
+    typeof data.id === 'string' &&
+    typeof data.name === 'string' &&
+    typeof data.latitude === 'number' &&
+    typeof data.longitude === 'number'
+  ) {
+    return {
+      kind: 'address',
+      id: data.id,
+      name: data.name,
+      latitude: data.latitude,
+      longitude: data.longitude,
+    }
   }
   return null
+}
+
+/** The "🏠 Hjem" and "💼 Jobb" shortcuts for the places that are set. */
+export function savedPlaceShortcuts(places: SavedPlaces): PlaceShortcut[] {
+  const shortcuts: PlaceShortcut[] = []
+  if (places.home) {
+    shortcuts.push({ icon: '🏠', label: 'Hjem', place: places.home })
+  }
+  if (places.work) {
+    shortcuts.push({ icon: '💼', label: 'Jobb', place: places.work })
+  }
+  return shortcuts
 }

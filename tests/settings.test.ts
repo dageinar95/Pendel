@@ -1,20 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import {
   addRecentPlace,
+  loadAutoDirectionByLocation,
+  loadLastHiddenAt,
+  loadLastManualChangeAt,
+  saveAutoDirectionByLocation,
+  saveLastHiddenAt,
+  saveLastManualChangeAt,
   choosePlace,
   flipRoute,
   loadRecentPlaces,
   loadRoute,
+  loadSavedPlaces,
   loadTimelineExpanded,
   MAX_RECENT_SHOWN,
   parsePlace,
+  placeFromSearchResult,
   placeLabel,
   placeToLocation,
   recentPlacesToShow,
   samePlace,
   saveRecentPlaces,
   saveRoute,
+  saveSavedPlaces,
+  savedPlaceShortcuts,
   saveTimelineExpanded,
+  type AddressChoice,
   type PlaceChoice,
   type Route,
   type StopChoice,
@@ -44,6 +55,13 @@ const OSLO_S = stop('Oslo S')
 const LILLESTROM = stop('Lillestrøm stasjon')
 const SKI = stop('Ski stasjon')
 const HERE: PlaceChoice = { kind: 'currentLocation' }
+const HOME_ADDRESS: AddressChoice = {
+  kind: 'address',
+  id: '285717643',
+  name: 'Karl Johans gate 1',
+  latitude: 59.911378,
+  longitude: 10.749404,
+}
 
 describe('samePlace', () => {
   it('compares stops by id', () => {
@@ -235,5 +253,142 @@ describe('loadTimelineExpanded and saveTimelineExpanded', () => {
     expect(loadTimelineExpanded(storage)).toBe(true)
     saveTimelineExpanded(false, storage)
     expect(loadTimelineExpanded(storage)).toBe(false)
+  })
+})
+
+describe('addresses', () => {
+  it('are compared by id', () => {
+    expect(samePlace(HOME_ADDRESS, { ...HOME_ADDRESS })).toBe(true)
+    expect(samePlace(HOME_ADDRESS, { ...HOME_ADDRESS, id: 'other' })).toBe(false)
+    expect(samePlace(HOME_ADDRESS, OSLO_S)).toBe(false)
+  })
+
+  it('are shown by name', () => {
+    expect(placeLabel(HOME_ADDRESS)).toBe('Karl Johans gate 1')
+  })
+
+  it('are planned from their coordinates', async () => {
+    expect(await placeToLocation(HOME_ADDRESS)).toEqual({
+      kind: 'coordinates',
+      latitude: 59.911378,
+      longitude: 10.749404,
+    })
+  })
+
+  it('survive saving and loading', () => {
+    expect(parsePlace(JSON.stringify(HOME_ADDRESS))).toEqual(HOME_ADDRESS)
+  })
+
+  it('are rejected without coordinates', () => {
+    expect(parsePlace('{"kind":"address","id":"1","name":"A"}')).toBeNull()
+  })
+})
+
+describe('placeFromSearchResult', () => {
+  const base = { name: 'n', locality: null, modes: [], latitude: 59.9, longitude: 10.7 }
+
+  it('makes a stop with its coordinates', () => {
+    expect(placeFromSearchResult({ ...base, kind: 'stop', id: 'NSR:StopPlace:1' })).toEqual({
+      kind: 'stop',
+      stopPlaceId: 'NSR:StopPlace:1',
+      name: 'n',
+      latitude: 59.9,
+      longitude: 10.7,
+    })
+  })
+
+  it('makes an address', () => {
+    expect(placeFromSearchResult({ ...base, kind: 'address', id: '42' })).toEqual({
+      kind: 'address',
+      id: '42',
+      name: 'n',
+      latitude: 59.9,
+      longitude: 10.7,
+    })
+  })
+})
+
+describe('stop coordinates', () => {
+  it('are kept when saved', () => {
+    const withPosition = { ...OSLO_S, latitude: 59.91, longitude: 10.75 }
+    expect(parsePlace(JSON.stringify(withPosition))).toEqual(withPosition)
+  })
+
+  it('may be missing on stops saved by older versions', () => {
+    expect(parsePlace(JSON.stringify(OSLO_S))).toEqual(OSLO_S)
+  })
+})
+
+describe('saveSavedPlaces and loadSavedPlaces', () => {
+  it('has no home or work when nothing is saved', () => {
+    expect(loadSavedPlaces(memoryStorage())).toEqual({ home: null, work: null })
+  })
+
+  it('reads back home and work', () => {
+    const storage = memoryStorage()
+    saveSavedPlaces({ home: HOME_ADDRESS, work: OSLO_S }, storage)
+    expect(loadSavedPlaces(storage)).toEqual({ home: HOME_ADDRESS, work: OSLO_S })
+  })
+
+  it('removes a place saved as null', () => {
+    const storage = memoryStorage()
+    saveSavedPlaces({ home: HOME_ADDRESS, work: OSLO_S }, storage)
+    saveSavedPlaces({ home: null, work: OSLO_S }, storage)
+    expect(loadSavedPlaces(storage)).toEqual({ home: null, work: OSLO_S })
+  })
+
+  it('never loads "current location" as home or work', () => {
+    const storage = memoryStorage()
+    storage.setItem('raskestevei.home', JSON.stringify(HERE))
+    expect(loadSavedPlaces(storage).home).toBeNull()
+  })
+})
+
+describe('savedPlaceShortcuts', () => {
+  it('offers home and work when both are set', () => {
+    const shortcuts = savedPlaceShortcuts({ home: HOME_ADDRESS, work: OSLO_S })
+    expect(shortcuts).toEqual([
+      { icon: '🏠', label: 'Hjem', place: HOME_ADDRESS },
+      { icon: '💼', label: 'Jobb', place: OSLO_S },
+    ])
+  })
+
+  it('leaves out places that are not set', () => {
+    expect(savedPlaceShortcuts({ home: null, work: OSLO_S }).map((s) => s.label)).toEqual(['Jobb'])
+    expect(savedPlaceShortcuts({ home: null, work: null })).toEqual([])
+  })
+})
+
+describe('auto direction setting', () => {
+  it('is on by default and remembers being turned off and on again', () => {
+    const storage = memoryStorage()
+    expect(loadAutoDirectionByLocation(storage)).toBe(true)
+    saveAutoDirectionByLocation(false, storage)
+    expect(loadAutoDirectionByLocation(storage)).toBe(false)
+    saveAutoDirectionByLocation(true, storage)
+    expect(loadAutoDirectionByLocation(storage)).toBe(true)
+  })
+})
+
+describe('saved times', () => {
+  it('are null until saved', () => {
+    const storage = memoryStorage()
+    expect(loadLastHiddenAt(storage)).toBeNull()
+    expect(loadLastManualChangeAt(storage)).toBeNull()
+  })
+
+  it('read back the same moment', () => {
+    const storage = memoryStorage()
+    const time = new Date('2026-12-17T07:30:00Z')
+    saveLastHiddenAt(time, storage)
+    saveLastManualChangeAt(time, storage)
+    expect(loadLastHiddenAt(storage)).toEqual(time)
+    expect(loadLastManualChangeAt(storage)).toEqual(time)
+  })
+
+  it('give null for unreadable text', () => {
+    const storage = memoryStorage()
+    storage.setItem('raskestevei.lastHiddenAt', 'yesterday')
+    expect(loadLastHiddenAt(storage)).toBeNull()
   })
 })

@@ -56,3 +56,40 @@ export function getCurrentPosition(): Promise<Coordinates> {
     )
   })
 }
+
+/** Whether the app may use the position: as the browser reports it, without asking the user. */
+export type PermissionState = 'granted' | 'denied' | 'prompt' | 'unknown'
+
+/**
+ * Reads the location permission without showing a prompt. "prompt" means the
+ * user hasn't decided yet (asking would show the dialog). "unknown" means the
+ * browser can't tell us.
+ */
+export async function getPermissionState(): Promise<PermissionState> {
+  try {
+    // `navigator.permissions` is missing in some older browsers, hence the check.
+    if (!navigator.permissions) {
+      return 'unknown'
+    }
+    const status = await navigator.permissions.query({ name: 'geolocation' })
+    return status.state
+  } catch {
+    return 'unknown'
+  }
+}
+
+/**
+ * The current position, but only if permission is already granted; otherwise
+ * null. Never shows a prompt, so it is safe to call on every app open.
+ * Also null if finding the position fails.
+ */
+export async function getPositionIfAllowed(): Promise<Coordinates | null> {
+  if ((await getPermissionState()) !== 'granted') {
+    return null
+  }
+  try {
+    return await getCurrentPosition()
+  } catch {
+    return null
+  }
+}

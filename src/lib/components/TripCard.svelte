@@ -4,6 +4,7 @@
   import { departureDelayMinutes, transferCount } from '../trips'
   import { loadTimelineExpanded, saveTimelineExpanded } from '../settings'
   import CompactRoute from './CompactRoute.svelte'
+  import SettingsButton from './SettingsButton.svelte'
   import TripTimeline from './TripTimeline.svelte'
 
   // Component inputs, similar to constructor parameters.
@@ -13,9 +14,11 @@
     trip: Trip
     /** Current time, passed in so the "om X min" text updates as time passes. */
     now: Date
+    /** Opens the settings page (the ⚙︎ button in the card's top-right corner). */
+    onsettings: () => void
   }
 
-  let { from, to, trip, now }: Props = $props()
+  let { from, to, trip, now, onsettings }: Props = $props()
 
   // $derived recomputes automatically whenever the props change.
   const duration = $derived(trip.expectedArrival.getTime() - trip.expectedDeparture.getTime())
@@ -32,7 +35,13 @@
 </script>
 
 <article class="card">
-  <p class="route">{from} → {to}</p>
+  <!-- Three columns: an empty one as wide as the button, the heading, the button.
+       The empty column keeps the heading centred in the card. -->
+  <div class="card-header">
+    <span></span>
+    <p class="heading">{from} → {to}</p>
+    <SettingsButton onclick={onsettings} />
+  </div>
   <p class="departs-in">{formatDepartsIn(trip.expectedDeparture, now)}</p>
   <p class="times">
     {formatClock(trip.expectedDeparture)} – {formatClock(trip.expectedArrival)}
@@ -81,12 +90,20 @@
     margin: 0;
   }
 
-  .route {
+  .card-header {
+    display: grid;
+    grid-template-columns: 2.75rem 1fr 2.75rem;
+    align-items: center;
+    /* Pull the row up and out into the padding, so the button sits in the corner. */
+    margin: -0.75rem -0.75rem 0;
+  }
+
+  .heading {
     color: var(--muted);
   }
 
   .departs-in {
-    margin-top: 0.75rem;
+    margin-top: 0.25rem;
     font-size: 3rem;
     font-weight: 800;
     line-height: 1.1;

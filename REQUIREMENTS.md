@@ -8,6 +8,8 @@ Living document for product requirements and decisions. Technical working instru
 - 2026-12-17: Starting point is either a specific stop (train, metro, bus, tram, etc.) or "current location". It is chosen in a search bar at the very top of the screen and saved in `localStorage`. Whether the bar stays there or moves (e.g. into settings) is TBD.
 - 2026-12-17: Destination is chosen the same way (a stop or "current location"), in a "Til" bar under "Fra". Both are saved in `localStorage`. A flip button swaps them. Choosing the place already on the other side swaps the two, so a trip never goes from a place to itself.
 - 2026-12-17: "Nylig brukt" (recently used): the search dropdown offers up to 3 recently chosen stops before you type, saved in `localStorage`. The current from and to are left out, since showing them would be redundant.
+- 2026-12-17: Settings page behind a ⚙︎ button in the top-right corner. First settings: a home and a work place (a street address or a stop), saved in `localStorage` with coordinates. Once set, they appear as "🏠 Hjem" / "💼 Jobb" shortcuts in the Fra/Til lists.
+- 2026-12-17: Automatic direction (option C). When the app opens, or returns after a break of at least 30 minutes, it sets Fra/Til to home -> work or work -> home. With the setting "Velg retning ut fra hvor jeg er" on (the default) and location permission already granted: from whichever of home/work is within 2 km (the nearer one if both), and no change if far from both. Otherwise by the clock: home -> work before 12:00, work -> home from 12:00. It never prompts for location by itself: the prompt only comes when the user turns the setting on, taps "Gi tilgang til posisjon" in settings, or picks "Min posisjon". It is skipped when home or work isn't set, for 1 hour after the user changed Fra/Til by hand, and when the route is anything other than home/work. A short note explains an automatic change.
 - 2026-12-17 (planned, details later): a very brief start-up wizard that asks for the user's preferences on first launch.
 
 ## Vision
@@ -30,7 +32,7 @@ Open the app -> instantly see the fastest way from A to B. No buttons, no menus.
 - Data source: Entur Journey Planner API (Norway, free, no key, GraphQL; needs ET-Client-Name header). Covers all Norwegian public transport.
 - Widgets: iOS does not support home-screen widgets for PWAs. Possible workaround later: an iOS Shortcut widget.
 - Device support depends on iOS version, not hardware: target iOS 16.4+ (the last 5 iPhone generations all run iOS 17+).
-- Choosing a direction automatically: time of day, current location, or both.
+- Choosing a direction automatically: DECIDED, see Decisions (2026-12-17).
 - Possible future backend (tentative, not planned for the MVP):
   - GitHub Pages is static-only and Actions cannot serve requests, so a backend would need a separate host. The frontend stays on Pages and settings stay in `localStorage`.
   - Let the backend own the Entur integration (the PWA would call the backend instead of Entur).

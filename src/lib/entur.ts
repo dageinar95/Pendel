@@ -64,15 +64,25 @@ export interface TripSearchOptions {
   count?: number
 }
 
-/** A stop found by searchStops, e.g. Lillestrøm stasjon. */
-export interface StopSearchResult {
-  /** National stop place id, usable as a Location: { kind: 'stop', stopPlaceId: id }. */
+/** A place found by searchPlaces: a stop (Lillestrøm stasjon) or a street address. */
+export interface PlaceSearchResult {
+  kind: 'stop' | 'address'
+  /** For stops the national stop place id ("NSR:StopPlace:..."); for addresses Entur's own id. */
   id: string
   name: string
   /** Town or municipality, e.g. "Lillestrøm". Null if Entur does not say. */
   locality: string | null
-  /** Transport modes served here, in our mode names ("rail", "metro", "bus", "tram", ...). */
+  /** Transport modes served here, in our mode names ("rail", "bus", ...). Empty for addresses. */
   modes: string[]
+  latitude: number
+  longitude: number
+}
+
+export interface PlaceSearchOptions {
+  /** Also find street addresses, not only stops. Defaults to false. */
+  includeAddresses?: boolean
+  /** Most results to return. Defaults to 10. */
+  maxResults?: number
 }
 
 /** Thrown when Entur cannot be reached or answers with an error. */
@@ -116,7 +126,16 @@ interface RawResponse {
 // The geocoder answers with GeoJSON: a list of "features", one per place found.
 interface RawGeocoderResponse {
   features: {
-    properties: { id: string; name: string; locality?: string; category?: string[] }
+    // GeoJSON puts longitude first: [longitude, latitude].
+    geometry: { coordinates: [number, number] }
+    properties: {
+      id: string
+      name: string
+      /** "venue" for stops, "address" for street addresses. */
+      layer: string
+      locality?: string
+      category?: string[]
+    }
   }[]
 }
 
@@ -224,14 +243,14 @@ export async function fetchTrips(
 const MIN_SEARCH_LENGTH = 2
 
 /**
- * Finds stops (stations, bus stops, quays) whose name matches `text`,
- * best match first. Meant for a search-as-you-type field.
+ * Finds stops (stations, bus stops, quays), and optionally street addresses,
+ * whose name matches `text`, best match first. Meant for a search-as-you-type field.
  */
-export async function searchStops(
+export async function searchPlaces(
   text: string,
-  maxResults = 10,
+  options: PlaceSearchOptions = {},
   fetchFn: typeof fetch = fetch,
-): Promise<StopSearchResult[]> {
+): Promise<PlaceSearchResult[]> {
   const trimmed = text.trim()
   if (trimmed.length < MIN_SEARCH_LENGTH) {
     return []
@@ -240,8 +259,9 @@ export async function searchStops(
   // URLSearchParams builds "?text=...&layers=..." with proper escaping of æ, ø, å and spaces.
   const params = new URLSearchParams({
     text: trimmed,
-    layers: 'venue', // "venue" = stops; leaves out street addresses
-    size: String(maxResults),
+    // "venue" = stops, "address" = street addresses.
+    layers: options.includeAddresses ? 'venue,address' : 'venue',
+    size: String(options.maxResults ?? 10),
     lang: 'no',
   })
 
@@ -259,33 +279,49 @@ export async function searchStops(
   }
 
   const json = (await response.json()) as RawGeocoderResponse
-  return parseStopSearchResponse(json)
+  return parsePlaceSearchResponse(json)
 }
 
-/** Turns the geocoder's GeoJSON into StopSearchResults. Exported for tests. */
-export function parseStopSearchResponse(json: RawGeocoderResponse): StopSearchResult[] {
-  const results: StopSearchResult[] = []
+/** Turns the geocoder's GeoJSON into PlaceSearchResults. Exported for tests. */
+export function parsePlaceSearchResponse(json: RawGeocoderResponse): PlaceSearchResult[] {
+  const results: PlaceSearchResult[] = []
   const seenIds = new Set<string>()
 
   for (const feature of json.features) {
     const place = feature.properties
-    // Only stop places can be used for trip planning; skip anything else.
-    if (!place.id.startsWith('NSR:StopPlace:')) {
-      continue
+    const kind = placeKind(place.layer, place.id)
+    if (kind === null) {
+      continue // something we can't plan trips with, e.g. a point of interest
     }
-    // The geocoder merges several sources and can list the same stop twice.
+    // The geocoder merges several sources and can list the same place twice.
     if (seenIds.has(place.id)) {
       continue
     }
     seenIds.add(place.id)
+    const [longitude, latitude] = feature.geometry.coordinates
     results.push({
+      kind,
       id: place.id,
       name: place.name,
       locality: place.locality ?? null,
-      modes: categoriesToModes(place.category ?? []),
+      modes: kind === 'stop' ? categoriesToModes(place.category ?? []) : [],
+      latitude,
+      longitude,
     })
   }
   return results
+}
+
+/** Whether a geocoder result is a stop, an address, or neither (null). */
+function placeKind(layer: string, id: string): 'stop' | 'address' | null {
+  if (layer === 'address') {
+    return 'address'
+  }
+  // Only national stop places can be used as stops in trip planning.
+  if (id.startsWith('NSR:StopPlace:')) {
+    return 'stop'
+  }
+  return null
 }
 
 /** Converts our Location into the shape Entur's `Location` input type expects. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Leg, Trip } from '../src/lib/entur'
 import {
   departureDelayMinutes,
-  describeStop,
+  describePlace,
   modeLabel,
   rideLegs,
   sortByArrival,
@@ -113,14 +113,21 @@ describe('modeLabel', () => {
   })
 })
 
-describe('describeStop', () => {
-  it('lists the town and the transport modes', () => {
-    const stop = { id: 'NSR:StopPlace:1', name: 'Majorstuen', locality: 'Oslo', modes: ['metro', 'tram', 'bus'] }
-    expect(describeStop(stop)).toBe('Oslo · T-bane · Trikk · Buss')
+describe('describePlace', () => {
+  const base = { id: 'x', name: 'n', latitude: 0, longitude: 0 }
+
+  it('lists the town and the transport modes of a stop', () => {
+    const stop = { ...base, kind: 'stop' as const, locality: 'Oslo', modes: ['metro', 'tram', 'bus'] }
+    expect(describePlace(stop)).toBe('Oslo · T-bane · Trikk · Buss')
   })
 
   it('leaves out a missing town', () => {
-    const stop = { id: 'NSR:StopPlace:2', name: 'Ukjent', locality: null, modes: ['bus'] }
-    expect(describeStop(stop)).toBe('Buss')
+    const stop = { ...base, kind: 'stop' as const, locality: null, modes: ['bus'] }
+    expect(describePlace(stop)).toBe('Buss')
+  })
+
+  it('marks addresses as such', () => {
+    const address = { ...base, kind: 'address' as const, locality: 'Oslo', modes: [] }
+    expect(describePlace(address)).toBe('Adresse · Oslo')
   })
 })

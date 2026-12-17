@@ -1,9 +1,16 @@
 <script lang="ts">
-  // Search bar for choosing one end of the route ("Fra" or "Til"): a stop
-  // found by name, a recently used stop, or the phone's current location.
-  import { EnturError, searchStops, type StopSearchResult } from '../entur'
-  import { placeLabel, type PlaceChoice, type StopChoice } from '../settings'
-  import { describeStop } from '../trips'
+  // Search field for choosing a place: one end of the route ("Fra"/"Til"), or a
+  // saved place on the settings page ("Hjem"/"Jobb"). Offers a stop found by
+  // name, a shortcut (Hjem/Jobb), a recently used stop, or the current location.
+  import { EnturError, searchPlaces, type PlaceSearchResult } from '../entur'
+  import {
+    placeFromSearchResult,
+    placeLabel,
+    type PlaceChoice,
+    type PlaceShortcut,
+    type StopChoice,
+  } from '../settings'
+  import { describePlace } from '../trips'
 
   interface Props {
     /** Short text in front of the field: "Fra" or "Til". */
@@ -18,9 +25,26 @@
     onchange: (place: PlaceChoice) => void
     /** Called when searching starts (true) and ends (false). Optional: `?` means it may be left out. */
     oneditingchange?: (editing: boolean) => void
+    /** Ready-made choices shown first, e.g. "🏠 Hjem". */
+    shortcuts?: PlaceShortcut[]
+    /** Offer "📍 Min posisjon". */
+    allowCurrentLocation?: boolean
+    /** Find street addresses too, not only stops. */
+    includeAddresses?: boolean
   }
 
-  let { label, placeholder, value, recent, onchange, oneditingchange }: Props = $props()
+  // `= ...` after a name gives the default used when the parent leaves that prop out.
+  let {
+    label,
+    placeholder,
+    value,
+    recent,
+    onchange,
+    oneditingchange,
+    shortcuts = [],
+    allowCurrentLocation = true,
+    includeAddresses = false,
+  }: Props = $props()
 
   // Wait this long after the last keystroke before searching, so typing
   // "lillestrøm" sends one request instead of ten.
@@ -28,7 +52,7 @@
 
   let editing = $state(false)
   let query = $state('')
-  let results = $state<StopSearchResult[]>([])
+  let results = $state<PlaceSearchResult[]>([])
   let searching = $state(false)
   let searchError = $state<string | null>(null)
   // bind:this (in the markup) puts the <input> element here, so we can call blur() on it.
@@ -42,8 +66,18 @@
 
   // When not editing, the field shows the current choice instead of the search text.
   const shownText = $derived(editing ? query : value ? placeLabel(value) : '')
-  // Recent stops are shown until the user starts typing; then search results take over.
-  const showRecent = $derived(query.trim().length === 0 && recent.length > 0)
+  // Shortcuts and recent stops are shown until the user starts typing; then
+  // search results take over.
+  const queryIsEmpty = $derived(query.trim().length === 0)
+  const showRecent = $derived(queryIsEmpty && recent.length > 0)
+  // Before typing, with no current location, shortcuts or recent stops to offer,
+  // the list would be empty, so it shows a hint instead.
+  const showTypeHint = $derived(
+    queryIsEmpty && !allowCurrentLocation && shortcuts.length === 0 && !showRecent,
+  )
+  const searchPlaceholder = $derived(
+    includeAddresses ? 'Søk etter adresse eller stoppested' : 'Søk etter stoppested',
+  )
   const showNoResults = $derived(
     query.trim().length >= 2 && !searching && !searchError && results.length === 0,
   )
@@ -87,7 +121,7 @@
     const searchId = latestSearchId
     searching = true
     try {
-      const found = await searchStops(text)
+      const found = await searchPlaces(text, { includeAddresses })
       if (searchId === latestSearchId) {
         results = found
         searchError = null
@@ -125,8 +159,8 @@
     stopEditing()
   }
 
-  function chooseStop(stop: StopSearchResult) {
-    choose({ kind: 'stop', stopPlaceId: stop.id, name: stop.name })
+  function chooseResult(result: PlaceSearchResult) {
+    choose(placeFromSearchResult(result))
   }
 </script>
 
@@ -139,7 +173,7 @@
         bind:this={input}
         type="search"
         value={shownText}
-        placeholder={editing ? 'Søk etter stoppested' : placeholder}
+        placeholder={editing ? searchPlaceholder : placeholder}
         autocomplete="off"
         enterkeyhint="search"
         onfocus={startEditing}
@@ -157,12 +191,24 @@
   {#if editing}
     <!-- Shown on top of the page content, below the bar. -->
     <ul class="results">
-      <li>
-        <button onclick={() => choose({ kind: 'currentLocation' })}>
-          <span class="name">📍 Min posisjon</span>
-          <span class="meta">Bruk der du er nå</span>
-        </button>
-      </li>
+      {#if allowCurrentLocation}
+        <li>
+          <button onclick={() => choose({ kind: 'currentLocation' })}>
+            <span class="name">📍 Min posisjon</span>
+            <span class="meta">Bruk der du er nå</span>
+          </button>
+        </li>
+      {/if}
+      {#if queryIsEmpty}
+        {#each shortcuts as shortcut (shortcut.label)}
+          <li>
+            <button onclick={() => choose(shortcut.place)}>
+              <span class="name">{shortcut.icon} {shortcut.label}</span>
+              <span class="meta">{placeLabel(shortcut.place)}</span>
+            </button>
+          </li>
+        {/each}
+      {/if}
       {#if showRecent}
         <li class="section">Nylig brukt</li>
         {#each recent as stop (stop.stopPlaceId)}
@@ -173,21 +219,23 @@
           </li>
         {/each}
       {/if}
-      <!-- (stop.id) is a key: it tells Svelte which row is which when the list changes. -->
-      {#each results as stop (stop.id)}
+      <!-- (result.id) is a key: it tells Svelte which row is which when the list changes. -->
+      {#each results as result (result.id)}
         <li>
-          <button onclick={() => chooseStop(stop)}>
-            <span class="name">{stop.name}</span>
-            <span class="meta">{describeStop(stop)}</span>
+          <button onclick={() => chooseResult(result)}>
+            <span class="name">{result.name}</span>
+            <span class="meta">{describePlace(result)}</span>
           </button>
         </li>
       {/each}
-      {#if searching}
+      {#if showTypeHint}
+        <li class="status">Skriv for å søke.</li>
+      {:else if searching}
         <li class="status">Søker …</li>
       {:else if searchError}
         <li class="status error">{searchError}</li>
       {:else if showNoResults}
-        <li class="status">Fant ingen stoppesteder.</li>
+        <li class="status">{includeAddresses ? 'Fant ingen steder.' : 'Fant ingen stoppesteder.'}</li>
       {/if}
     </ul>
   {/if}

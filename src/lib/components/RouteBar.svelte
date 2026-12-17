@@ -1,18 +1,27 @@
 <script lang="ts">
   // The top of the screen: "Fra" and "Til" search fields, with a round button
   // on their right edge that swaps them.
-  import { recentPlacesToShow, type PlaceChoice, type Route, type RouteSide, type StopChoice } from '../settings'
+  import {
+    recentPlacesToShow,
+    type PlaceChoice,
+    type PlaceShortcut,
+    type Route,
+    type RouteSide,
+    type StopChoice,
+  } from '../settings'
   import PlacePicker from './PlacePicker.svelte'
 
   interface Props {
     route: Route
     /** All recently used stops; the ones currently in the route are hidden here. */
     recent: StopChoice[]
+    /** "🏠 Hjem" / "💼 Jobb", offered at the top of both lists. */
+    shortcuts: PlaceShortcut[]
     onchange: (side: RouteSide, place: PlaceChoice) => void
     onflip: () => void
   }
 
-  let { route, recent, onchange, onflip }: Props = $props()
+  let { route, recent, shortcuts, onchange, onflip }: Props = $props()
 
   const recentToShow = $derived(recentPlacesToShow(recent, route))
 
@@ -27,6 +36,7 @@
     placeholder="Velg hvor du reiser fra"
     value={route.from}
     recent={recentToShow}
+    {shortcuts}
     onchange={(place) => onchange('from', place)}
     oneditingchange={(editing) => (searching = editing)}
   />
@@ -35,6 +45,7 @@
     placeholder="Velg hvor du skal"
     value={route.to}
     recent={recentToShow}
+    {shortcuts}
     onchange={(place) => onchange('to', place)}
     oneditingchange={(editing) => (searching = editing)}
   />
