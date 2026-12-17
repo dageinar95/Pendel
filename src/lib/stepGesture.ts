@@ -4,8 +4,8 @@
 // then snaps to the next departure with a tick. A fast flick adds a few more
 // steps, slowing down. Tune the constants here to make scrolling faster or slower.
 
-/** Finger movement (in CSS pixels) that moves the selection one departure. About 1.7 cm on an iPhone. */
-export const STEP_PIXELS = 100
+/** Finger movement (in CSS pixels) that moves the selection one departure. About 2 cm on an iPhone. */
+export const STEP_PIXELS = 115
 /** How much of the finger's movement the list follows between steps: 0.25 = a quarter, so it feels held back. */
 export const RESISTANCE = 0.25
 /** Movement before a touch counts as a drag rather than a tap. */

@@ -7,11 +7,10 @@
 // would appear at full size at once and cover the rows below it while sliding,
 // which looked like the cards melting into each other.
 import type { AnimationConfig } from 'svelte/animate'
-import { cubicOut } from 'svelte/easing'
-import type { TransitionConfig } from 'svelte/transition'
+import { quadOut } from 'svelte/easing'
 
 /** How long one step takes, in milliseconds: slow enough to see the list scroll. */
-export const SCROLL_MS = 350
+export const SCROLL_MS = 450
 /** Corner rounding of the main card, so the growing card keeps round corners. */
 const CARD_RADIUS = '1.25rem'
 
@@ -48,7 +47,8 @@ export function scrollStep(
   const hiddenHeight = Math.max(to.height - from.height, 0)
   return {
     duration: options.duration ?? SCROLL_MS,
-    easing: cubicOut, // starts quickly and settles gently, like a scrolled list
+    // quadOut: eases out, but starts more gently than cubicOut, so it looks calmer.
+    easing: quadOut,
     // Svelte calls css() for each frame: t goes 0 -> 1, u = 1 - t.
     css: (_t, u) => {
       const frame = scrollFrame(dy, hiddenHeight, u)
@@ -61,17 +61,3 @@ export function scrollStep(
   }
 }
 
-/**
- * Svelte transition for an entry that comes into or leaves the list at the top:
- * it slides by its own height (down into view, or up out of view) while fading,
- * so it moves along with the scroll instead of fading in place.
- */
-export function scrollAtTop(node: Element, options: { duration?: number } = {}): TransitionConfig {
-  const height = node.getBoundingClientRect().height
-  return {
-    duration: options.duration ?? SCROLL_MS,
-    easing: cubicOut,
-    // For an entry coming in, t goes 0 -> 1; for one leaving, 1 -> 0. u = 1 - t.
-    css: (t, u) => `transform: translateY(${-height * u}px); opacity: ${t};`,
-  }
-}

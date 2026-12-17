@@ -8,7 +8,7 @@
   import type { Trip } from '../entur'
   import { tripKey } from '../departures'
   import { tick } from '../haptics'
-  import { SCROLL_MS, scrollAtTop, scrollStep } from '../scrollAnimation'
+  import { SCROLL_MS, scrollStep } from '../scrollAnimation'
   import {
     clampIndex,
     DRAG_THRESHOLD_PIXELS,
@@ -39,8 +39,13 @@
   /** Rows drawn below the main card. More than fit on screen; the rest are cut off. */
   const ROWS_AFTER = 12
 
-  // The slice of trips on screen: one before the selected one, the selected one, and ROWS_AFTER more.
-  const firstShown = $derived(Math.max(selectedIndex - 1, 0))
+  // The slice of trips drawn: two before the selected one, the selected one, and
+  // ROWS_AFTER more. The first of the two before is hidden above the top edge
+  // (see .track.has-hidden-row): when the selection moves on, the row at the top
+  // scrolls up into that hidden place instead of disappearing, so every entry
+  // simply slides from one place to another and nothing pops in or out.
+  const firstShown = $derived(Math.max(selectedIndex - 2, 0))
+  const hasHiddenRow = $derived(selectedIndex >= 2)
   const shown = $derived(
     trips
       .slice(firstShown, selectedIndex + ROWS_AFTER + 1)
@@ -199,17 +204,16 @@
   onwheel={onWheel}
 >
   <!-- style:transform sets one CSS property from code: here the pull while dragging. -->
-  <div class="track" class:easing={!followingFinger} style:transform="translateY({pullOffset}px)">
+  <div
+    class="track"
+    class:easing={!followingFinger}
+    class:has-hidden-row={hasHiddenRow}
+    style:transform="translateY({pullOffset}px)"
+  >
     <!-- (item.key) tells Svelte which entry is which. On each step, animate:scrollStep
-         slides every entry from its old place to its new one (see scrollAnimation.ts).
-         An entry scrolled off the top slides up out of view; one coming in slides down into it. -->
+         slides every entry from its old place to its new one (see scrollAnimation.ts). -->
     {#each shown as item (item.key)}
-      <div
-        role="listitem"
-        animate:scrollStep={{ duration: scrollMs }}
-        in:scrollAtTop={{ duration: scrollMs }}
-        out:scrollAtTop={{ duration: scrollMs }}
-      >
+      <div role="listitem" animate:scrollStep={{ duration: scrollMs }}>
         {#if item.index === selectedIndex}
           <TripCard {from} {to} trip={item.trip} {now} {onsettings} />
           {#if item.index < trips.length - 1}
@@ -235,12 +239,16 @@
   }
 
   .track {
-    /* While an entry leaves, Svelte takes it out of the flow and places it exactly
-       where it was; position: relative makes "where it was" relative to the list. */
-    position: relative;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+
+  /* Pull the list up by exactly one row plus the gap, so the first row sits just
+     above the top edge, where .departures (overflow: hidden) hides it. The row
+     height is fixed in TripRow.svelte (4.5rem) for this to line up. */
+  .track.has-hidden-row {
+    margin-top: -5rem; /* 4.5rem row + 0.5rem gap */
   }
 
   /* When the finger is lifted, slide back into place instead of jumping. */

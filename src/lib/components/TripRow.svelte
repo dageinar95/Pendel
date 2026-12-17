@@ -51,9 +51,14 @@
     /* three columns: time info, chips (takes the free space), duration */
     /* minmax(0, 1fr): the chips column may shrink below its content's width, so
        long content is cut off instead of pushing into the duration column. */
-    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    /* 7.5rem fits "08:13 – 08:45 +12" on one line. */
+    grid-template-columns: 7.5rem minmax(0, 1fr) auto;
     align-items: center;
     gap: 0.75rem;
+    /* A fixed height, so the departure list can hide exactly one row above its
+       top edge (see DepartureList.svelte, which uses 4.5rem too). */
+    height: 4.5rem;
+    box-sizing: border-box; /* the padding counts inside the height */
     padding: 0.875rem 1rem;
     background: var(--surface);
     border-radius: 0.875rem;
@@ -71,6 +76,7 @@
   }
 
   .times {
+    white-space: nowrap; /* never wrap: the row has a fixed height */
     color: var(--muted);
     font-size: 0.8125rem;
     font-variant-numeric: tabular-nums;
