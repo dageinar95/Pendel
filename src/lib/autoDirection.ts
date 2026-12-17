@@ -2,7 +2,7 @@
 // home/work the user is at, to the other one. Pure functions only (no storage,
 // no GPS), so every rule can be unit-tested. App.svelte gathers the inputs.
 import type { Coordinates } from './geolocation'
-import { samePlace, type FixedPlace, type Route, type SavedPlaces } from './settings'
+import { samePlace, type Route, type SavedPlaces, type StopChoice } from './settings'
 
 /** Within this distance of home or work counts as "being there". */
 export const NEAR_DISTANCE_METERS = 2000
@@ -99,9 +99,9 @@ export function chooseDirection(
 export function directionNote(reason: DirectionReason): string {
   switch (reason) {
     case 'nearHome':
-      return 'Du er hjemme, så turen går til jobb.'
+      return 'Du er nær hjemme, så turen går til jobb.'
     case 'nearWork':
-      return 'Du er på jobb, så turen går hjem.'
+      return 'Du er nær jobben, så turen går hjem.'
     case 'morning':
       return 'Før kl. 12, så turen går til jobb.'
     case 'afternoon':
@@ -136,8 +136,8 @@ function isHomeWorkRoute(route: Route, savedPlaces: SavedPlaces): boolean {
   return isEmptyHomeOrWork(route.from) && isEmptyHomeOrWork(route.to)
 }
 
-/** Distance from `position` to a saved place, or null if the place has no coordinates. */
-function distanceTo(position: Coordinates, place: FixedPlace): number | null {
+/** Distance from `position` to a saved stop, or null if the stop has no coordinates. */
+function distanceTo(position: Coordinates, place: StopChoice): number | null {
   if (place.latitude === undefined || place.longitude === undefined) {
     return null // a stop saved by an older version, before coordinates were stored
   }

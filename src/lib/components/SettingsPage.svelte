@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The settings page, opened with the ⚙︎ button: the user's home and work
-  // places, and whether to choose the direction from the current position.
+  // The settings page, opened with the cog button: the user's stop near home and
+  // stop near work, and whether to choose the direction from the current position.
   import { onMount } from 'svelte'
   import {
     getCurrentPosition,
@@ -8,7 +8,7 @@
     GeolocationError,
     type PermissionState,
   } from '../geolocation'
-  import type { FixedPlace, PlaceChoice, SavedPlaces, StopChoice } from '../settings'
+  import type { SavedPlaces, StopChoice } from '../settings'
   import PlacePicker from './PlacePicker.svelte'
 
   /** Which saved place a field edits. */
@@ -18,8 +18,8 @@
     savedPlaces: SavedPlaces
     /** Recently used stops, offered as quick choices. */
     recent: StopChoice[]
-    /** Called with the new place, or null when the user removes it. */
-    onchange: (key: SavedPlaceKey, place: FixedPlace | null) => void
+    /** Called with the new stop, or null when the user removes it. */
+    onchange: (key: SavedPlaceKey, place: StopChoice | null) => void
     /** Whether "choose direction from where I am" is on. */
     autoDirectionByLocation: boolean
     onautodirectionchange: (enabled: boolean) => void
@@ -85,13 +85,6 @@
       permission = await getPermissionState()
     }
   }
-
-  function onPick(key: SavedPlaceKey, place: PlaceChoice) {
-    // The fields don't offer "Min posisjon", but TypeScript can't know that, so check.
-    if (place.kind !== 'currentLocation') {
-      onchange(key, place)
-    }
-  }
 </script>
 
 <section class="settings">
@@ -100,39 +93,35 @@
     <button class="done" onclick={onclose}>Ferdig</button>
   </header>
 
-  <h2>Mine steder</h2>
+  <h2>Mine stoppesteder</h2>
   <p class="hint">
-    Hjem og jobb vises som snarveier når du velger Fra og Til. Det kan være en adresse eller et
-    stoppested.
+    Velg stoppestedet du bruker hjemmefra, og det du bruker ved jobben. De vises som snarveier
+    når du velger Fra og Til. Appen lagrer bare stoppestedene, aldri adressen din.
   </p>
 
   <div class="field">
     <PlacePicker
       label="Hjem"
-      placeholder="Legg til hjemmeadresse"
+      placeholder="Stoppested nær hjemme"
       value={savedPlaces.home}
       {recent}
-      allowCurrentLocation={false}
-      includeAddresses
-      onchange={(place) => onPick('home', place)}
+      onchange={(place) => onchange('home', place)}
     />
     {#if savedPlaces.home}
-      <button class="remove" onclick={() => onchange('home', null)}>Fjern hjem</button>
+      <button class="remove" onclick={() => onchange('home', null)}>Fjern</button>
     {/if}
   </div>
 
   <div class="field">
     <PlacePicker
       label="Jobb"
-      placeholder="Legg til jobbadresse"
+      placeholder="Stoppested nær jobben"
       value={savedPlaces.work}
       {recent}
-      allowCurrentLocation={false}
-      includeAddresses
-      onchange={(place) => onPick('work', place)}
+      onchange={(place) => onchange('work', place)}
     />
     {#if savedPlaces.work}
-      <button class="remove" onclick={() => onchange('work', null)}>Fjern jobb</button>
+      <button class="remove" onclick={() => onchange('work', null)}>Fjern</button>
     {/if}
   </div>
 
@@ -141,8 +130,9 @@
     <span class="switch-text">
       <span class="switch-title">Velg retning ut fra hvor jeg er</span>
       <span class="hint">
-        Når du åpner appen: er du innen 2 km fra hjem eller jobb, går turen derfra til det andre
-        stedet. Ellers velges retningen ut fra klokka: til jobb før kl. 12, hjem etter.
+        Når du åpner appen: er du innen 2 km fra ett av stoppestedene, går turen derfra til det
+        andre. Posisjonen brukes bare til dette. Ellers velges retningen ut fra klokka: til jobb
+        før kl. 12, hjem etter.
       </span>
     </span>
     <input
@@ -166,7 +156,7 @@
     {/if}
   {/if}
   {#if !bothPlacesSet}
-    <p class="hint">Legg til både hjem og jobb for at retningen skal velges automatisk.</p>
+    <p class="hint">Velg stoppested både for hjem og jobb for at retningen skal velges automatisk.</p>
   {/if}
 </section>
 

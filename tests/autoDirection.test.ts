@@ -9,17 +9,17 @@ import {
   shouldChooseDirection,
   type AutoDirectionCheck,
 } from '../src/lib/autoDirection'
-import type { AddressChoice, SavedPlaces, StopChoice } from '../src/lib/settings'
+import type { SavedPlaces, StopChoice } from '../src/lib/settings'
 
-// Home is an address near Oslo S, work is Lillestrøm stasjon: about 18 km apart.
-const HOME: AddressChoice = {
-  kind: 'address',
-  id: 'home-address',
-  name: 'Karl Johans gate 1',
-  latitude: 59.911378,
-  longitude: 10.749404,
+// Home is Oslo S, work is Lillestrøm stasjon: about 18 km apart.
+// A stop's coordinates are optional in StopChoice, so the positions are kept separately too.
+const HOME_POSITION = { latitude: 59.911378, longitude: 10.749404 }
+const HOME: StopChoice = {
+  kind: 'stop',
+  stopPlaceId: 'NSR:StopPlace:337',
+  name: 'Oslo S',
+  ...HOME_POSITION,
 }
-// A stop's coordinates are optional in StopChoice, so keep the work position separately too.
 const WORK_POSITION = { latitude: 59.952915, longitude: 11.045364 }
 const WORK: StopChoice = {
   kind: 'stop',
@@ -42,23 +42,23 @@ function northOf(place: { latitude: number; longitude: number }, meters: number)
 
 describe('distanceMeters', () => {
   it('is zero for the same point', () => {
-    expect(distanceMeters(HOME, HOME)).toBe(0)
+    expect(distanceMeters(HOME_POSITION, HOME_POSITION)).toBe(0)
   })
 
   it('matches the known distance from Oslo S to Lillestrøm (about 18 km)', () => {
-    const meters = distanceMeters(HOME, WORK_POSITION)
+    const meters = distanceMeters(HOME_POSITION, WORK_POSITION)
     expect(meters).toBeGreaterThan(17_000)
     expect(meters).toBeLessThan(19_000)
   })
 
   it('measures one kilometre north as about 1000 m', () => {
-    expect(distanceMeters(HOME, northOf(HOME, 1000))).toBeCloseTo(1000, -1) // within 10 m
+    expect(distanceMeters(HOME_POSITION, northOf(HOME_POSITION, 1000))).toBeCloseTo(1000, -1) // within 10 m
   })
 })
 
 describe('chooseDirection with a position', () => {
   it('goes from home to work when within 2 km of home', () => {
-    const choice = chooseDirection(SAVED, at(17), northOf(HOME, 1500))
+    const choice = chooseDirection(SAVED, at(17), northOf(HOME_POSITION, 1500))
     expect(choice).toEqual({ route: { from: HOME, to: WORK }, reason: 'nearHome' })
   })
 
@@ -68,12 +68,12 @@ describe('chooseDirection with a position', () => {
   })
 
   it('changes nothing when more than 2 km from both', () => {
-    expect(chooseDirection(SAVED, at(8), northOf(HOME, 2500))).toBeNull()
+    expect(chooseDirection(SAVED, at(8), northOf(HOME_POSITION, 2500))).toBeNull()
   })
 
   it('picks the nearer one when near both', () => {
-    const closeTogether: SavedPlaces = { home: HOME, work: { ...WORK, ...northOf(HOME, 1000) } }
-    const nearerWork = northOf(HOME, 900) // 900 m from home, 100 m from work
+    const closeTogether: SavedPlaces = { home: HOME, work: { ...WORK, ...northOf(HOME_POSITION, 1000) } }
+    const nearerWork = northOf(HOME_POSITION, 900) // 900 m from home, 100 m from work
     expect(chooseDirection(closeTogether, at(8), nearerWork)?.reason).toBe('nearWork')
   })
 
@@ -151,7 +151,7 @@ describe('shouldChooseDirection', () => {
 
   it('never replaces a different route the user set up', () => {
     expect(shouldChooseDirection(check({ route: { from: HOME, to: OTHER_STOP } }))).toBe(false)
-    expect(shouldChooseDirection(check({ route: { from: { kind: 'currentLocation' }, to: WORK } }))).toBe(false)
+    expect(shouldChooseDirection(check({ route: { from: OTHER_STOP, to: WORK } }))).toBe(false)
   })
 })
 

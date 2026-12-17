@@ -16,9 +16,6 @@ import {
   migrateOldStorageKeys,
   MAX_RECENT_SHOWN,
   parsePlace,
-  placeFromSearchResult,
-  placeLabel,
-  placeToLocation,
   recentPlacesToShow,
   samePlace,
   saveRecentPlaces,
@@ -26,8 +23,8 @@ import {
   saveSavedPlaces,
   savedPlaceShortcuts,
   saveTimelineExpanded,
-  type AddressChoice,
-  type PlaceChoice,
+  stopFromSearchResult,
+  stopToLocation,
   type Route,
   type StopChoice,
 } from '../src/lib/settings'
@@ -55,8 +52,9 @@ function stop(name: string): StopChoice {
 const OSLO_S = stop('Oslo S')
 const LILLESTROM = stop('Lillestrøm stasjon')
 const SKI = stop('Ski stasjon')
-const HERE: PlaceChoice = { kind: 'currentLocation' }
-const HOME_ADDRESS: AddressChoice = {
+// What older versions of the app could save, before it became stops-only.
+const OLD_CURRENT_LOCATION = { kind: 'currentLocation' }
+const OLD_ADDRESS = {
   kind: 'address',
   id: '285717643',
   name: 'Karl Johans gate 1',
@@ -68,11 +66,6 @@ describe('samePlace', () => {
   it('compares stops by id', () => {
     expect(samePlace(OSLO_S, stop('Oslo S'))).toBe(true)
     expect(samePlace(OSLO_S, LILLESTROM)).toBe(false)
-  })
-
-  it('treats two "current location" as the same, and different from any stop', () => {
-    expect(samePlace(HERE, { kind: 'currentLocation' })).toBe(true)
-    expect(samePlace(HERE, OSLO_S)).toBe(false)
   })
 
   it('never matches null', () => {
@@ -94,11 +87,6 @@ describe('choosePlace', () => {
     expect(choosePlace(route, 'from', LILLESTROM)).toEqual({ from: LILLESTROM, to: OSLO_S })
   })
 
-  it('swaps for "current location" too', () => {
-    const fromHere: Route = { from: HERE, to: LILLESTROM }
-    expect(choosePlace(fromHere, 'to', HERE)).toEqual({ from: LILLESTROM, to: HERE })
-  })
-
   it('fills an empty side', () => {
     expect(choosePlace({ from: OSLO_S, to: null }, 'to', SKI)).toEqual({ from: OSLO_S, to: SKI })
   })
@@ -111,7 +99,7 @@ describe('choosePlace', () => {
 
 describe('flipRoute', () => {
   it('swaps from and to', () => {
-    expect(flipRoute({ from: HERE, to: SKI })).toEqual({ from: SKI, to: HERE })
+    expect(flipRoute({ from: OSLO_S, to: SKI })).toEqual({ from: SKI, to: OSLO_S })
   })
 
   it('works with an empty side', () => {
@@ -133,10 +121,6 @@ describe('addRecentPlace', () => {
     const result = addRecentPlace(many, stop('F'))
     expect(result.map((s) => s.name)).toEqual(['F', 'A', 'B', 'C', 'D'])
   })
-
-  it('does not add "current location"', () => {
-    expect(addRecentPlace([OSLO_S], HERE)).toEqual([OSLO_S])
-  })
 })
 
 describe('recentPlacesToShow', () => {
@@ -152,31 +136,9 @@ describe('recentPlacesToShow', () => {
   })
 })
 
-describe('placeToLocation', () => {
-  it('uses the stop id for a stop, without asking for the position', async () => {
-    const neverCalled = async () => {
-      throw new Error('should not ask for the position')
-    }
-    expect(await placeToLocation(OSLO_S, neverCalled)).toEqual({
-      kind: 'stop',
-      stopPlaceId: 'NSR:StopPlace:Oslo S',
-    })
-  })
-
-  it('uses the phone position for "current location"', async () => {
-    const fakePosition = async () => ({ latitude: 59.91, longitude: 10.75 })
-    expect(await placeToLocation(HERE, fakePosition)).toEqual({
-      kind: 'coordinates',
-      latitude: 59.91,
-      longitude: 10.75,
-    })
-  })
-})
-
-describe('placeLabel', () => {
-  it('shows the stop name, or "Min posisjon"', () => {
-    expect(placeLabel(OSLO_S)).toBe('Oslo S')
-    expect(placeLabel(HERE)).toBe('Min posisjon')
+describe('stopToLocation', () => {
+  it('uses the stop id', () => {
+    expect(stopToLocation(OSLO_S)).toEqual({ kind: 'stop', stopPlaceId: 'NSR:StopPlace:Oslo S' })
   })
 })
 
@@ -187,8 +149,8 @@ describe('saveRoute and loadRoute', () => {
 
   it('reads back both sides', () => {
     const storage = memoryStorage()
-    saveRoute({ from: HERE, to: LILLESTROM }, storage)
-    expect(loadRoute(storage)).toEqual({ from: HERE, to: LILLESTROM })
+    saveRoute({ from: SKI, to: LILLESTROM }, storage)
+    expect(loadRoute(storage)).toEqual({ from: SKI, to: LILLESTROM })
   })
 
   it('clears a side saved as null', () => {
@@ -257,51 +219,37 @@ describe('loadTimelineExpanded and saveTimelineExpanded', () => {
   })
 })
 
-describe('addresses', () => {
-  it('are compared by id', () => {
-    expect(samePlace(HOME_ADDRESS, { ...HOME_ADDRESS })).toBe(true)
-    expect(samePlace(HOME_ADDRESS, { ...HOME_ADDRESS, id: 'other' })).toBe(false)
-    expect(samePlace(HOME_ADDRESS, OSLO_S)).toBe(false)
+describe('places saved by older versions that are no longer supported', () => {
+  it('are not read as stops', () => {
+    expect(parsePlace(JSON.stringify(OLD_ADDRESS))).toBeNull()
+    expect(parsePlace(JSON.stringify(OLD_CURRENT_LOCATION))).toBeNull()
   })
 
-  it('are shown by name', () => {
-    expect(placeLabel(HOME_ADDRESS)).toBe('Karl Johans gate 1')
+  it('are wiped from home and work', () => {
+    const storage = memoryStorage()
+    storage.setItem('pendel.home', JSON.stringify(OLD_ADDRESS))
+    storage.setItem('pendel.work', JSON.stringify(OSLO_S))
+
+    expect(loadSavedPlaces(storage)).toEqual({ home: null, work: OSLO_S })
+    expect(storage.getItem('pendel.home')).toBeNull() // deleted, not just ignored
   })
 
-  it('are planned from their coordinates', async () => {
-    expect(await placeToLocation(HOME_ADDRESS)).toEqual({
-      kind: 'coordinates',
-      latitude: 59.911378,
-      longitude: 10.749404,
-    })
-  })
+  it('are wiped from the route', () => {
+    const storage = memoryStorage()
+    storage.setItem('pendel.from', JSON.stringify(OLD_CURRENT_LOCATION))
+    storage.setItem('pendel.to', JSON.stringify(SKI))
 
-  it('survive saving and loading', () => {
-    expect(parsePlace(JSON.stringify(HOME_ADDRESS))).toEqual(HOME_ADDRESS)
-  })
-
-  it('are rejected without coordinates', () => {
-    expect(parsePlace('{"kind":"address","id":"1","name":"A"}')).toBeNull()
+    expect(loadRoute(storage)).toEqual({ from: null, to: SKI })
+    expect(storage.getItem('pendel.from')).toBeNull()
   })
 })
 
-describe('placeFromSearchResult', () => {
-  const base = { name: 'n', locality: null, modes: [], latitude: 59.9, longitude: 10.7 }
-
+describe('stopFromSearchResult', () => {
   it('makes a stop with its coordinates', () => {
-    expect(placeFromSearchResult({ ...base, kind: 'stop', id: 'NSR:StopPlace:1' })).toEqual({
+    const result = { id: 'NSR:StopPlace:1', name: 'n', locality: null, modes: [], latitude: 59.9, longitude: 10.7 }
+    expect(stopFromSearchResult(result)).toEqual({
       kind: 'stop',
       stopPlaceId: 'NSR:StopPlace:1',
-      name: 'n',
-      latitude: 59.9,
-      longitude: 10.7,
-    })
-  })
-
-  it('makes an address', () => {
-    expect(placeFromSearchResult({ ...base, kind: 'address', id: '42' })).toEqual({
-      kind: 'address',
-      id: '42',
       name: 'n',
       latitude: 59.9,
       longitude: 10.7,
@@ -327,29 +275,23 @@ describe('saveSavedPlaces and loadSavedPlaces', () => {
 
   it('reads back home and work', () => {
     const storage = memoryStorage()
-    saveSavedPlaces({ home: HOME_ADDRESS, work: OSLO_S }, storage)
-    expect(loadSavedPlaces(storage)).toEqual({ home: HOME_ADDRESS, work: OSLO_S })
+    saveSavedPlaces({ home: SKI, work: OSLO_S }, storage)
+    expect(loadSavedPlaces(storage)).toEqual({ home: SKI, work: OSLO_S })
   })
 
   it('removes a place saved as null', () => {
     const storage = memoryStorage()
-    saveSavedPlaces({ home: HOME_ADDRESS, work: OSLO_S }, storage)
+    saveSavedPlaces({ home: SKI, work: OSLO_S }, storage)
     saveSavedPlaces({ home: null, work: OSLO_S }, storage)
     expect(loadSavedPlaces(storage)).toEqual({ home: null, work: OSLO_S })
-  })
-
-  it('never loads "current location" as home or work', () => {
-    const storage = memoryStorage()
-    storage.setItem('pendel.home', JSON.stringify(HERE))
-    expect(loadSavedPlaces(storage).home).toBeNull()
   })
 })
 
 describe('savedPlaceShortcuts', () => {
   it('offers home and work when both are set', () => {
-    const shortcuts = savedPlaceShortcuts({ home: HOME_ADDRESS, work: OSLO_S })
+    const shortcuts = savedPlaceShortcuts({ home: SKI, work: OSLO_S })
     expect(shortcuts).toEqual([
-      { icon: '🏠', label: 'Hjem', place: HOME_ADDRESS },
+      { icon: '🏠', label: 'Hjem', place: SKI },
       { icon: '💼', label: 'Jobb', place: OSLO_S },
     ])
   })

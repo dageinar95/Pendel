@@ -1,6 +1,6 @@
 // Logic for presenting trips: which one is "fastest", transfers, mode names.
 // Kept out of the components so it can be unit-tested.
-import type { Leg, PlaceSearchResult, Trip } from './entur'
+import type { Leg, StopSearchResult, Trip } from './entur'
 
 /**
  * Sorts trips so the one that gets you there first comes first.
@@ -11,9 +11,9 @@ export function sortByArrival(trips: Trip[]): Trip[] {
   return [...trips].sort((a, b) => a.expectedArrival.getTime() - b.expectedArrival.getTime())
 }
 
-/** Leaves out trips that have already departed (expected departure before `now`). */
+/** Leaves out trips whose first vehicle has already left (see boardingTime). */
 export function upcomingTrips(trips: Trip[], now: Date): Trip[] {
-  return trips.filter((trip) => trip.expectedDeparture.getTime() >= now.getTime())
+  return trips.filter((trip) => boardingTime(trip).getTime() >= now.getTime())
 }
 
 /** The legs where you actually ride something (walking legs left out). */
@@ -21,14 +21,30 @@ export function rideLegs(trip: Trip): Leg[] {
   return trip.legs.filter((leg) => leg.mode !== 'foot')
 }
 
+/**
+ * When the first vehicle (train, bus, ...) leaves, with real-time delays.
+ * This is what "om X min" counts down to. It differs from the trip's own
+ * departure when the trip starts with a walk, e.g. from Oslo S over to the bus
+ * terminal: the trip "starts" when you start walking, but the bus is what you
+ * must catch. A trip with no ride at all (walk only) gives its own departure.
+ */
+export function boardingTime(trip: Trip): Date {
+  const firstRide = rideLegs(trip)[0]
+  return firstRide ? firstRide.expectedDeparture : trip.expectedDeparture
+}
+
 /** Number of changes between vehicles: two rides means one transfer. */
 export function transferCount(trip: Trip): number {
   return Math.max(rideLegs(trip).length - 1, 0)
 }
 
-/** Whole minutes the trip is delayed at departure (0 if on time or early). */
+/** Whole minutes the first vehicle is delayed (0 if on time or early). */
 export function departureDelayMinutes(trip: Trip): number {
-  const delayMs = trip.expectedDeparture.getTime() - trip.aimedDeparture.getTime()
+  const firstRide = rideLegs(trip)[0]
+  // `??` picks the right side when the left is undefined (a walk-only trip).
+  const expected = firstRide?.expectedDeparture ?? trip.expectedDeparture
+  const aimed = firstRide?.aimedDeparture ?? trip.aimedDeparture
+  const delayMs = expected.getTime() - aimed.getTime()
   return Math.max(Math.round(delayMs / 60_000), 0)
 }
 
@@ -49,19 +65,13 @@ export function modeLabel(mode: string): string {
   return MODE_LABELS[mode] ?? mode
 }
 
-/**
- * Short description under a search result:
- * a stop gives "Lillestrøm · Tog · Buss", an address gives "Adresse · Oslo".
- */
-export function describePlace(place: PlaceSearchResult): string {
+/** Short description under a search result, e.g. "Lillestrøm · Tog · Buss". */
+export function describeStop(stop: StopSearchResult): string {
   const parts: string[] = []
-  if (place.kind === 'address') {
-    parts.push('Adresse')
+  if (stop.locality) {
+    parts.push(stop.locality)
   }
-  if (place.locality) {
-    parts.push(place.locality)
-  }
-  for (const mode of place.modes) {
+  for (const mode of stop.modes) {
     parts.push(modeLabel(mode))
   }
   return parts.join(' · ')

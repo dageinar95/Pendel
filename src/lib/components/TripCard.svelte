@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Trip } from '../entur'
   import { formatClock, formatDepartsIn, formatDuration } from '../time'
-  import { departureDelayMinutes, transferCount } from '../trips'
+  import { boardingTime, departureDelayMinutes, transferCount } from '../trips'
   import { loadTimelineExpanded, saveTimelineExpanded } from '../settings'
   import CompactRoute from './CompactRoute.svelte'
   import SettingsButton from './SettingsButton.svelte'
@@ -21,7 +21,8 @@
   let { from, to, trip, now, onsettings }: Props = $props()
 
   // $derived recomputes automatically whenever the props change.
-  const duration = $derived(trip.expectedArrival.getTime() - trip.expectedDeparture.getTime())
+  // Measured from the first ride, like the countdown and the clock times shown.
+  const duration = $derived(trip.expectedArrival.getTime() - boardingTime(trip).getTime())
   const transfers = $derived(transferCount(trip))
   const delay = $derived(departureDelayMinutes(trip))
 
@@ -42,9 +43,9 @@
     <p class="heading">{from} → {to}</p>
     <SettingsButton onclick={onsettings} />
   </div>
-  <p class="departs-in">{formatDepartsIn(trip.expectedDeparture, now)}</p>
+  <p class="departs-in">{formatDepartsIn(boardingTime(trip), now)}</p>
   <p class="times">
-    {formatClock(trip.expectedDeparture)} – {formatClock(trip.expectedArrival)}
+    {formatClock(boardingTime(trip))} – {formatClock(trip.expectedArrival)}
   </p>
   <p class="summary">
     <span class="duration">{formatDuration(duration)}</span>

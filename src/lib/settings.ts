@@ -1,13 +1,16 @@
 // The user's saved choices, kept in the browser's localStorage (a small
 // key/value store per website that survives restarts). No server involved.
-import type { Location, PlaceSearchResult } from './entur'
-import { getCurrentPosition, type Coordinates } from './geolocation'
+import type { Location, StopSearchResult } from './entur'
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-/** A chosen stop. Its name is saved too, so it can be shown without asking Entur again. */
+/**
+ * A chosen stop: the only kind of place the app works with. Trips always go
+ * from stop to stop; the app never stores a street address.
+ * Its name is saved too, so it can be shown without asking Entur again.
+ */
 export interface StopChoice {
   kind: 'stop'
   stopPlaceId: string
@@ -18,39 +21,23 @@ export interface StopChoice {
   longitude?: number
 }
 
-/** A chosen street address, e.g. a home address. Trips are planned from its coordinates. */
-export interface AddressChoice {
-  kind: 'address'
-  /** Entur's id for the address, used to tell two addresses apart. */
-  id: string
-  name: string
-  latitude: number
-  longitude: number
-}
-
-/** A place with a fixed position: a stop or an address. */
-export type FixedPlace = StopChoice | AddressChoice
-
-/** One end of a trip: a fixed place, or wherever the phone is right now. */
-export type PlaceChoice = FixedPlace | { kind: 'currentLocation' }
-
 /** A ready-made choice offered at the top of a search list, e.g. "🏠 Hjem". */
 export interface PlaceShortcut {
   icon: string
   label: string
-  place: FixedPlace
+  place: StopChoice
 }
 
-/** The user's own places, set on the settings page. Null until set. */
+/** The user's own stops (the one near home and the one near work), set on the settings page. Null until set. */
 export interface SavedPlaces {
-  home: FixedPlace | null
-  work: FixedPlace | null
+  home: StopChoice | null
+  work: StopChoice | null
 }
 
 /** Where trips go from and to. Either side is null until the user has chosen it. */
 export interface Route {
-  from: PlaceChoice | null
-  to: PlaceChoice | null
+  from: StopChoice | null
+  to: StopChoice | null
 }
 
 /** Which end of the route a picker edits. */
@@ -87,22 +74,8 @@ export const MAX_RECENT_SHOWN = 3
 // Rules for places and routes (no storage involved, so easy to test)
 // ---------------------------------------------------------------------------
 
-/** Text to show for a place, e.g. "Oslo S", "Karl Johans gate 1" or "Min posisjon". */
-export function placeLabel(place: PlaceChoice): string {
-  return place.kind === 'currentLocation' ? 'Min posisjon' : place.name
-}
-
-/** Turns a search result into a place that can be saved. */
-export function placeFromSearchResult(result: PlaceSearchResult): FixedPlace {
-  if (result.kind === 'address') {
-    return {
-      kind: 'address',
-      id: result.id,
-      name: result.name,
-      latitude: result.latitude,
-      longitude: result.longitude,
-    }
-  }
+/** Turns a search result into a stop that can be saved. */
+export function stopFromSearchResult(result: StopSearchResult): StopChoice {
   return {
     kind: 'stop',
     stopPlaceId: result.id,
@@ -112,18 +85,12 @@ export function placeFromSearchResult(result: PlaceSearchResult): FixedPlace {
   }
 }
 
-/** True when both are the same stop, or both are "current location". Null never matches. */
-export function samePlace(a: PlaceChoice | null, b: PlaceChoice | null): boolean {
+/** True when both are the same stop. Null never matches. */
+export function samePlace(a: StopChoice | null, b: StopChoice | null): boolean {
   if (a === null || b === null) {
     return false
   }
-  if (a.kind === 'stop' && b.kind === 'stop') {
-    return a.stopPlaceId === b.stopPlaceId
-  }
-  if (a.kind === 'address' && b.kind === 'address') {
-    return a.id === b.id
-  }
-  return a.kind === 'currentLocation' && b.kind === 'currentLocation'
+  return a.stopPlaceId === b.stopPlaceId
 }
 
 /**
@@ -131,7 +98,7 @@ export function samePlace(a: PlaceChoice | null, b: PlaceChoice | null): boolean
  * swaps the two instead, so a trip never goes from a place to itself.
  * Returns a new Route; the given one is not changed.
  */
-export function choosePlace(route: Route, side: RouteSide, place: PlaceChoice): Route {
+export function choosePlace(route: Route, side: RouteSide, place: StopChoice): Route {
   if (side === 'from') {
     const swap = samePlace(route.to, place)
     return { from: place, to: swap ? route.from : route.to }
@@ -145,14 +112,8 @@ export function flipRoute(route: Route): Route {
   return { from: route.to, to: route.from }
 }
 
-/**
- * Puts a just-used stop first in the recent list, without duplicates, and
- * keeps the list short. "Current location" is not added: it is always offered anyway.
- */
-export function addRecentPlace(recent: StopChoice[], place: PlaceChoice): StopChoice[] {
-  if (place.kind !== 'stop') {
-    return recent
-  }
+/** Puts a just-used stop first in the recent list, without duplicates, and keeps the list short. */
+export function addRecentPlace(recent: StopChoice[], place: StopChoice): StopChoice[] {
   const others = recent.filter((stop) => !samePlace(stop, place))
   return [place, ...others].slice(0, MAX_RECENT_STORED)
 }
@@ -164,23 +125,9 @@ export function recentPlacesToShow(recent: StopChoice[], route: Route): StopChoi
     .slice(0, MAX_RECENT_SHOWN)
 }
 
-/**
- * Turns a place into a location Entur can plan with. For "current location"
- * this asks for the phone's position, which can fail (GeolocationError).
- * `getPosition` is replaceable so tests need no real GPS.
- */
-export async function placeToLocation(
-  place: PlaceChoice,
-  getPosition: () => Promise<Coordinates> = getCurrentPosition,
-): Promise<Location> {
-  if (place.kind === 'stop') {
-    return { kind: 'stop', stopPlaceId: place.stopPlaceId }
-  }
-  if (place.kind === 'address') {
-    return { kind: 'coordinates', latitude: place.latitude, longitude: place.longitude }
-  }
-  const position = await getPosition()
-  return { kind: 'coordinates', latitude: position.latitude, longitude: position.longitude }
+/** Turns a stop into a location Entur can plan with. */
+export function stopToLocation(stop: StopChoice): Location {
+  return { kind: 'stop', stopPlaceId: stop.stopPlaceId }
 }
 
 // ---------------------------------------------------------------------------
@@ -215,8 +162,8 @@ export function migrateOldStorageKeys(storage: Storage = localStorage): void {
 }
 
 export function loadRoute(storage: Storage = localStorage): Route {
-  const from = parsePlace(storage.getItem(FROM_KEY)) ?? parsePlace(storage.getItem(OLD_START_KEY))
-  const to = parsePlace(storage.getItem(TO_KEY))
+  const from = loadStop(FROM_KEY, storage) ?? loadStop(OLD_START_KEY, storage)
+  const to = loadStop(TO_KEY, storage)
   return { from, to }
 }
 
@@ -233,9 +180,9 @@ export function loadRecentPlaces(storage: Storage = localStorage): StopChoice[] 
   }
   const stops: StopChoice[] = []
   for (const item of value) {
-    const place = toPlaceChoice(item)
-    if (place?.kind === 'stop') {
-      stops.push(place)
+    const stop = toStopChoice(item)
+    if (stop !== null) {
+      stops.push(stop)
     }
   }
   return stops.slice(0, MAX_RECENT_STORED)
@@ -247,8 +194,8 @@ export function saveRecentPlaces(recent: StopChoice[], storage: Storage = localS
 
 export function loadSavedPlaces(storage: Storage = localStorage): SavedPlaces {
   return {
-    home: toFixedPlace(parsePlace(storage.getItem(HOME_KEY))),
-    work: toFixedPlace(parsePlace(storage.getItem(WORK_KEY))),
+    home: loadStop(HOME_KEY, storage),
+    work: loadStop(WORK_KEY, storage),
   }
 }
 
@@ -294,18 +241,32 @@ export function saveTimelineExpanded(expanded: boolean, storage: Storage = local
 }
 
 /**
- * Turns saved JSON text back into a PlaceChoice. Anything unexpected gives null,
+ * Turns saved JSON text back into a StopChoice. Anything unexpected gives null,
  * so a corrupt or outdated value never crashes the app.
  */
-export function parsePlace(text: string | null): PlaceChoice | null {
-  return toPlaceChoice(parseJson(text))
+export function parsePlace(text: string | null): StopChoice | null {
+  return toStopChoice(parseJson(text))
 }
 
 // ---------------------------------------------------------------------------
 // Private helpers
 // ---------------------------------------------------------------------------
 
-function savePlace(key: string, place: PlaceChoice | null, storage: Storage): void {
+/**
+ * Reads a saved stop. Anything else saved under the key is deleted: a street
+ * address or "Min posisjon" saved by older versions of the app (they are no
+ * longer supported), or a corrupt value.
+ */
+function loadStop(key: string, storage: Storage): StopChoice | null {
+  const text = storage.getItem(key)
+  const stop = parsePlace(text)
+  if (text !== null && stop === null) {
+    storage.removeItem(key)
+  }
+  return stop
+}
+
+function savePlace(key: string, place: StopChoice | null, storage: Storage): void {
   if (place === null) {
     storage.removeItem(key)
   } else {
@@ -341,22 +302,14 @@ function parseJson(text: string | null): unknown {
   }
 }
 
-/** Narrows a place to a fixed one: "current location" becomes null. */
-function toFixedPlace(place: PlaceChoice | null): FixedPlace | null {
-  return place === null || place.kind === 'currentLocation' ? null : place
-}
-
-/** Checks that a parsed value has the shape of a PlaceChoice, and copies only the known fields. */
-function toPlaceChoice(value: unknown): PlaceChoice | null {
+/** Checks that a parsed value has the shape of a StopChoice, and copies only the known fields. */
+function toStopChoice(value: unknown): StopChoice | null {
   // `unknown` forces us to check the shape before using it, like instanceof checks in Java.
   if (typeof value !== 'object' || value === null) {
     return null
   }
   const data = value as Record<string, unknown>
 
-  if (data.kind === 'currentLocation') {
-    return { kind: 'currentLocation' }
-  }
   if (data.kind === 'stop' && typeof data.stopPlaceId === 'string' && typeof data.name === 'string') {
     const stop: StopChoice = { kind: 'stop', stopPlaceId: data.stopPlaceId, name: data.name }
     if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {
@@ -364,21 +317,6 @@ function toPlaceChoice(value: unknown): PlaceChoice | null {
       stop.longitude = data.longitude
     }
     return stop
-  }
-  if (
-    data.kind === 'address' &&
-    typeof data.id === 'string' &&
-    typeof data.name === 'string' &&
-    typeof data.latitude === 'number' &&
-    typeof data.longitude === 'number'
-  ) {
-    return {
-      kind: 'address',
-      id: data.id,
-      name: data.name,
-      latitude: data.latitude,
-      longitude: data.longitude,
-    }
   }
   return null
 }

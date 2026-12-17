@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Leg, Trip } from '../src/lib/entur'
 import {
+  boardingTime,
   departureDelayMinutes,
-  describePlace,
+  describeStop,
   modeLabel,
   rideLegs,
   sortByArrival,
@@ -31,16 +32,27 @@ function leg(overrides: Partial<Leg>): Leg {
   }
 }
 
-/** Builds a trip departing and arriving at the given UTC clock times ("HH:mm"). */
-function trip(departs: string, arrives: string, legs: Leg[] = [leg({})]): Trip {
-  const departure = new Date(`2026-12-17T${departs}:00Z`)
-  const arrival = new Date(`2026-12-17T${arrives}:00Z`)
+/** A UTC time on the test day, e.g. utc('12:05'). */
+function utc(clock: string): Date {
+  return new Date(`2026-12-17T${clock}:00Z`)
+}
+
+/**
+ * Builds a trip departing and arriving at the given UTC clock times ("HH:mm").
+ * Without `legs`, it is one train ride covering the whole trip.
+ */
+function trip(departs: string, arrives: string, legs?: Leg[]): Trip {
+  const departure = utc(departs)
+  const arrival = utc(arrives)
   return {
     aimedDeparture: departure,
     expectedDeparture: departure,
     aimedArrival: arrival,
     expectedArrival: arrival,
-    legs,
+    // `??` uses the right side when `legs` was left out.
+    legs: legs ?? [
+      leg({ aimedDeparture: departure, expectedDeparture: departure, expectedArrival: arrival }),
+    ],
   }
 }
 
@@ -91,17 +103,57 @@ describe('rideLegs and transferCount', () => {
   })
 })
 
+describe('boardingTime', () => {
+  it('is the departure of the first ride', () => {
+    expect(boardingTime(trip('12:00', '12:30'))).toEqual(utc('12:00'))
+  })
+
+  it('skips a walk at the start, e.g. from the station over to the bus terminal', () => {
+    const walkThenBus = trip('12:00', '12:30', [
+      leg({ mode: 'foot', expectedDeparture: utc('12:00') }),
+      leg({ mode: 'bus', expectedDeparture: utc('12:06') }),
+    ])
+    expect(boardingTime(walkThenBus)).toEqual(utc('12:06'))
+  })
+
+  it("is the trip's own departure for a walk-only trip", () => {
+    const walkOnly = trip('12:00', '12:20', [leg({ mode: 'foot', expectedDeparture: utc('12:00') })])
+    expect(boardingTime(walkOnly)).toEqual(utc('12:00'))
+  })
+})
+
+describe('upcomingTrips and boarding', () => {
+  it('keeps a trip whose walk has started but whose bus has not left yet', () => {
+    const walkThenBus = trip('12:00', '12:30', [
+      leg({ mode: 'foot', expectedDeparture: utc('12:00') }),
+      leg({ mode: 'bus', expectedDeparture: utc('12:06') }),
+    ])
+    expect(upcomingTrips([walkThenBus], utc('12:03'))).toHaveLength(1)
+    expect(upcomingTrips([walkThenBus], utc('12:07'))).toHaveLength(0)
+  })
+})
+
 describe('departureDelayMinutes', () => {
-  it('returns the delay in whole minutes', () => {
-    const delayed = trip('12:00', '12:30')
-    delayed.expectedDeparture = new Date('2026-12-17T12:03:00Z')
+  it('returns the delay of the first ride in whole minutes', () => {
+    const delayed = trip('12:00', '12:30', [
+      leg({ aimedDeparture: utc('12:00'), expectedDeparture: utc('12:03') }),
+    ])
     expect(departureDelayMinutes(delayed)).toBe(3)
   })
 
-  it('returns 0 when the trip is early', () => {
-    const early = trip('12:00', '12:30')
-    early.expectedDeparture = new Date('2026-12-17T11:59:00Z')
+  it('returns 0 when the ride is early', () => {
+    const early = trip('12:00', '12:30', [
+      leg({ aimedDeparture: utc('12:00'), expectedDeparture: utc('11:59') }),
+    ])
     expect(departureDelayMinutes(early)).toBe(0)
+  })
+
+  it('ignores a walk at the start', () => {
+    const walkThenLateBus = trip('12:00', '12:30', [
+      leg({ mode: 'foot', aimedDeparture: utc('12:00'), expectedDeparture: utc('12:00') }),
+      leg({ mode: 'bus', aimedDeparture: utc('12:05'), expectedDeparture: utc('12:07') }),
+    ])
+    expect(departureDelayMinutes(walkThenLateBus)).toBe(2)
   })
 })
 
@@ -113,21 +165,16 @@ describe('modeLabel', () => {
   })
 })
 
-describe('describePlace', () => {
+describe('describeStop', () => {
   const base = { id: 'x', name: 'n', latitude: 0, longitude: 0 }
 
   it('lists the town and the transport modes of a stop', () => {
-    const stop = { ...base, kind: 'stop' as const, locality: 'Oslo', modes: ['metro', 'tram', 'bus'] }
-    expect(describePlace(stop)).toBe('Oslo · T-bane · Trikk · Buss')
+    const stop = { ...base, locality: 'Oslo', modes: ['metro', 'tram', 'bus'] }
+    expect(describeStop(stop)).toBe('Oslo · T-bane · Trikk · Buss')
   })
 
   it('leaves out a missing town', () => {
-    const stop = { ...base, kind: 'stop' as const, locality: null, modes: ['bus'] }
-    expect(describePlace(stop)).toBe('Buss')
-  })
-
-  it('marks addresses as such', () => {
-    const address = { ...base, kind: 'address' as const, locality: 'Oslo', modes: [] }
-    expect(describePlace(address)).toBe('Adresse · Oslo')
+    const stop = { ...base, locality: null, modes: ['bus'] }
+    expect(describeStop(stop)).toBe('Buss')
   })
 })

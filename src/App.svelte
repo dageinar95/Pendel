@@ -7,7 +7,7 @@
   import TripRow from './lib/components/TripRow.svelte'
   import { chooseDirection, directionNote, sameRoute, shouldChooseDirection } from './lib/autoDirection'
   import { EnturError, fetchTrips, type Trip } from './lib/entur'
-  import { GeolocationError, getPositionIfAllowed } from './lib/geolocation'
+  import { getPositionIfAllowed } from './lib/geolocation'
   import {
     addRecentPlace,
     choosePlace,
@@ -19,8 +19,7 @@
     loadRoute,
     loadSavedPlaces,
     migrateOldStorageKeys,
-    placeLabel,
-    placeToLocation,
+    stopToLocation,
     saveAutoDirectionByLocation,
     saveLastHiddenAt,
     saveLastManualChangeAt,
@@ -28,8 +27,6 @@
     saveRoute,
     saveSavedPlaces,
     savedPlaceShortcuts,
-    type FixedPlace,
-    type PlaceChoice,
     type Route,
     type RouteSide,
     type SavedPlaces,
@@ -62,8 +59,9 @@
   const visibleTrips = $derived(sortByArrival(upcomingTrips(trips, now)))
   const fastest = $derived(visibleTrips[0])
   const laterTrips = $derived(visibleTrips.slice(1))
-  const fromName = $derived(route.from ? placeLabel(route.from) : '')
-  const toName = $derived(route.to ? placeLabel(route.to) : '')
+  // `?.` gives undefined instead of failing when the side is null; `?? ''` turns that into ''.
+  const fromName = $derived(route.from?.name ?? '')
+  const toName = $derived(route.to?.name ?? '')
   const shortcuts = $derived(savedPlaceShortcuts(savedPlaces))
   // The trip card holds the settings button; without the card, show the button on its own.
   const showingTripCard = $derived(isComplete(route) && !loading && fastest !== undefined)
@@ -86,19 +84,14 @@
     latestLoadId += 1
     const loadId = latestLoadId
     try {
-      const fromLocation = await placeToLocation(from)
-      const toLocation = await placeToLocation(to)
-      const found = await fetchTrips(fromLocation, toLocation, { count: 8 })
+      const found = await fetchTrips(stopToLocation(from), stopToLocation(to), { count: 8 })
       if (loadId === latestLoadId) {
         trips = found
         errorMessage = null
       }
     } catch (error) {
       if (loadId === latestLoadId) {
-        errorMessage =
-          error instanceof EnturError || error instanceof GeolocationError
-            ? error.message
-            : 'Noe gikk galt.'
+        errorMessage = error instanceof EnturError ? error.message : 'Noe gikk galt.'
       }
     } finally {
       if (loadId === latestLoadId) {
@@ -124,7 +117,7 @@
     autoNote = null
   }
 
-  function onPlaceChange(side: RouteSide, place: PlaceChoice) {
+  function onPlaceChange(side: RouteSide, place: StopChoice) {
     markManualChange()
     recent = addRecentPlace(recent, place)
     saveRecentPlaces(recent)
@@ -181,7 +174,7 @@
     loadTrips()
   }
 
-  function onSavedPlaceChange(key: 'home' | 'work', place: FixedPlace | null) {
+  function onSavedPlaceChange(key: 'home' | 'work', place: StopChoice | null) {
     // { ...savedPlaces, home: place } copies the object with one field replaced.
     savedPlaces = key === 'home' ? { ...savedPlaces, home: place } : { ...savedPlaces, work: place }
     saveSavedPlaces(savedPlaces)
@@ -236,9 +229,9 @@
     {/if}
 
     {#if route.from === null}
-      <p class="status">Velg hvor du reiser fra: et stoppested, eller din posisjon.</p>
+      <p class="status">Velg stoppestedet du reiser fra.</p>
     {:else if route.to === null}
-      <p class="status">Velg hvor du skal i feltet «Til».</p>
+      <p class="status">Velg stoppestedet du skal til i feltet «Til».</p>
     {:else if loading}
       <p class="status">Henter reiser …</p>
     {:else if fastest}

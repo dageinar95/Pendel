@@ -3,9 +3,9 @@ import {
   CLIENT_NAME,
   EnturError,
   fetchTrips,
-  parsePlaceSearchResponse,
+  parseStopSearchResponse,
   parseTripResponse,
-  searchPlaces,
+  searchStops,
   toEnturLocation,
   type Location,
 } from '../src/lib/entur'
@@ -175,7 +175,7 @@ const SAMPLE_PLACE_SEARCH = {
       geometry: { coordinates: [11.042912, 59.954148] as [number, number] },
       properties: { id: 'NSR:StopPlace:62790', name: 'Lillestrøm bussterminal', layer: 'venue' },
     },
-    // Not a stop place or an address, so it should be skipped.
+    // Not a stop place, so it should be skipped.
     {
       geometry: { coordinates: [11.04, 59.95] as [number, number] },
       properties: { id: 'GOOGLE:POI:123', name: 'Lillestrøm torv', layer: 'venue', locality: 'Lillestrøm' },
@@ -187,13 +187,12 @@ const SAMPLE_PLACE_SEARCH = {
   ],
 }
 
-describe('parsePlaceSearchResponse', () => {
-  const results = parsePlaceSearchResponse(SAMPLE_PLACE_SEARCH)
+describe('parseStopSearchResponse', () => {
+  const results = parseStopSearchResponse(SAMPLE_PLACE_SEARCH)
 
   it('keeps each stop place once and maps its fields', () => {
     expect(results.slice(0, 2)).toEqual([
       {
-        kind: 'stop',
         id: 'NSR:StopPlace:62339',
         name: 'Lillestrøm stasjon',
         locality: 'Lillestrøm',
@@ -202,7 +201,6 @@ describe('parsePlaceSearchResponse', () => {
         longitude: 11.045364,
       },
       {
-        kind: 'stop',
         id: 'NSR:StopPlace:62790',
         name: 'Lillestrøm bussterminal',
         locality: null,
@@ -213,31 +211,18 @@ describe('parsePlaceSearchResponse', () => {
     ])
   })
 
-  it('keeps addresses, without transport modes', () => {
-    expect(results[2]).toEqual({
-      kind: 'address',
-      id: '285717643',
-      name: 'Karl Johans gate 1',
-      locality: 'Oslo',
-      modes: [],
-      latitude: 59.911378,
-      longitude: 10.749404,
-    })
-  })
-
-  it('skips places that are neither stops nor addresses', () => {
-    expect(results.map((r) => r.name)).not.toContain('Lillestrøm torv')
-    expect(results).toHaveLength(3)
+  it('skips anything that is not a stop place, such as points of interest and addresses', () => {
+    expect(results.map((r) => r.name)).toEqual(['Lillestrøm stasjon', 'Lillestrøm bussterminal'])
   })
 })
 
-describe('searchPlaces', () => {
-  it('sends the text, client name header and stop-only filter by default', async () => {
+describe('searchStops', () => {
+  it('sends the text, client name header and stop-only filter', async () => {
     const { fn, calls } = fakeFetch(SAMPLE_PLACE_SEARCH)
 
-    const places = await searchPlaces('  Lillestrøm st ', { maxResults: 5 }, fn)
+    const stops = await searchStops('  Lillestrøm st ', { maxResults: 5 }, fn)
 
-    expect(places).toHaveLength(3)
+    expect(stops).toHaveLength(2)
     const url = new URL(calls[0].url)
     expect(url.origin + url.pathname).toBe('https://api.entur.io/geocoder/v1/autocomplete')
     expect(url.searchParams.get('text')).toBe('Lillestrøm st')
@@ -246,20 +231,14 @@ describe('searchPlaces', () => {
     expect((calls[0].init.headers as Record<string, string>)['ET-Client-Name']).toBe(CLIENT_NAME)
   })
 
-  it('asks for addresses too when told to', async () => {
-    const { fn, calls } = fakeFetch(SAMPLE_PLACE_SEARCH)
-    await searchPlaces('karl johan', { includeAddresses: true }, fn)
-    expect(new URL(calls[0].url).searchParams.get('layers')).toBe('venue,address')
-  })
-
   it('does not call Entur for text shorter than two letters', async () => {
     const { fn, calls } = fakeFetch(SAMPLE_PLACE_SEARCH)
-    expect(await searchPlaces(' o ', {}, fn)).toEqual([])
+    expect(await searchStops(' o ', {}, fn)).toEqual([])
     expect(calls).toHaveLength(0)
   })
 
   it('throws EnturError on an HTTP error status', async () => {
     const { fn } = fakeFetch({}, 500)
-    await expect(searchPlaces('oslo', {}, fn)).rejects.toThrow(EnturError)
+    await expect(searchStops('oslo', {}, fn)).rejects.toThrow(EnturError)
   })
 })

@@ -3,7 +3,6 @@
   // on their right edge that swaps them.
   import {
     recentPlacesToShow,
-    type PlaceChoice,
     type PlaceShortcut,
     type Route,
     type RouteSide,
@@ -17,7 +16,7 @@
     recent: StopChoice[]
     /** "🏠 Hjem" / "💼 Jobb", offered at the top of both lists. */
     shortcuts: PlaceShortcut[]
-    onchange: (side: RouteSide, place: PlaceChoice) => void
+    onchange: (side: RouteSide, place: StopChoice) => void
     onflip: () => void
   }
 

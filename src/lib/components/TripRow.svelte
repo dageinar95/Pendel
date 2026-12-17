@@ -2,20 +2,21 @@
   // A compact line in the list of later trips under the main card.
   import type { Trip } from '../entur'
   import { formatClock, formatDepartsIn, formatDuration } from '../time'
-  import { departureDelayMinutes } from '../trips'
+  import { boardingTime, departureDelayMinutes } from '../trips'
   import LineChips from './LineChips.svelte'
 
   let { trip, now }: { trip: Trip; now: Date } = $props()
 
-  const duration = $derived(trip.expectedArrival.getTime() - trip.expectedDeparture.getTime())
+  // Measured from the first ride, like the countdown and the clock times shown.
+  const duration = $derived(trip.expectedArrival.getTime() - boardingTime(trip).getTime())
   const delay = $derived(departureDelayMinutes(trip))
 </script>
 
 <li class="row">
   <div class="when">
-    <span class="departs-in">{formatDepartsIn(trip.expectedDeparture, now)}</span>
+    <span class="departs-in">{formatDepartsIn(boardingTime(trip), now)}</span>
     <span class="times">
-      {formatClock(trip.expectedDeparture)} – {formatClock(trip.expectedArrival)}
+      {formatClock(boardingTime(trip))} – {formatClock(trip.expectedArrival)}
       {#if delay > 0}<span class="delay">+{delay}</span>{/if}
     </span>
   </div>
