@@ -1,19 +1,37 @@
 <script lang="ts">
-  // A compact line in the list of later trips under the main card.
+  // A compact line for a departure that is not the main card: the later ones
+  // below it, and the one just before it, above. Tapping it makes it the main card.
   import type { Trip } from '../entur'
   import { formatDepartsIn, formatDuration } from '../time'
   import { aimedBoardingTime, boardingTime, departureDelayMinutes } from '../trips'
   import Clock from './Clock.svelte'
   import LineChips from './LineChips.svelte'
 
-  let { trip, now }: { trip: Trip; now: Date } = $props()
+  interface Props {
+    trip: Trip
+    now: Date
+    /** Called when the row is tapped. */
+    onselect: () => void
+  }
+
+  let { trip, now, onselect }: Props = $props()
 
   // Measured from the first ride, like the countdown and the clock times shown.
   const duration = $derived(trip.expectedArrival.getTime() - boardingTime(trip).getTime())
   const delay = $derived(departureDelayMinutes(trip))
 </script>
 
-<li class="row">
+<!-- role="button" and tabindex="0" make the row act like a button for screen readers and
+     the keyboard; onkeydown lets Enter and space select it, as on a real button. -->
+<div
+  class="row"
+  role="button"
+  tabindex="0"
+  onclick={onselect}
+  onkeydown={(event) => {
+    if (event.key === 'Enter' || event.key === ' ') onselect()
+  }}
+>
   <div class="when">
     <span class="departs-in">{formatDepartsIn(boardingTime(trip), now)}</span>
     <span class="times">
@@ -25,7 +43,7 @@
   </div>
   <div class="lines"><LineChips {trip} /></div>
   <span class="duration">{formatDuration(duration)}</span>
-</li>
+</div>
 
 <style>
   .row {
@@ -39,6 +57,8 @@
     padding: 0.875rem 1rem;
     background: var(--surface);
     border-radius: 0.875rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent; /* no grey flash on iPhone when tapped */
   }
 
   .when {

@@ -1,11 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte'
+  import DepartureList from './lib/components/DepartureList.svelte'
   import RouteBar from './lib/components/RouteBar.svelte'
   import SettingsButton from './lib/components/SettingsButton.svelte'
   import SettingsPage from './lib/components/SettingsPage.svelte'
-  import TripCard from './lib/components/TripCard.svelte'
-  import TripRow from './lib/components/TripRow.svelte'
   import { chooseDirection, directionNote, sameRoute, shouldChooseDirection } from './lib/autoDirection'
+  import {
+    addMinutes,
+    applyRefresh,
+    MAX_EMPTY_PAGES_IN_A_ROW,
+    mergeTrips,
+    PAGE_MINUTES,
+    refreshWindowMinutes,
+    selectedIndexFor,
+    shouldLoadMore,
+    tripKey,
+    TRIPS_PER_PAGE,
+  } from './lib/departures'
   import { EnturError, fetchTrips, type Trip } from './lib/entur'
   import { getPositionIfAllowed } from './lib/geolocation'
   import {
@@ -54,27 +65,38 @@
   let loading = $state(isComplete(savedRoute)) // nothing to load until both ends are chosen
   let errorMessage = $state<string | null>(null)
   let now = $state(new Date())
+  // The departure shown as the main card, by tripKey. Null means the first one.
+  let selectedKey = $state<string | null>(null)
 
   // Trips not yet departed, best (earliest arrival) first. Recomputed when trips or now change.
   const visibleTrips = $derived(sortByArrival(upcomingTrips(trips, now)))
-  const fastest = $derived(visibleTrips[0])
-  const laterTrips = $derived(visibleTrips.slice(1))
+  const selectedIndex = $derived(selectedIndexFor(visibleTrips, selectedKey))
   // `?.` gives undefined instead of failing when the side is null; `?? ''` turns that into ''.
   const fromName = $derived(route.from?.name ?? '')
   const toName = $derived(route.to?.name ?? '')
   const shortcuts = $derived(savedPlaceShortcuts(savedPlaces))
   // The trip card holds the settings button; without the card, show the button on its own.
-  const showingTripCard = $derived(isComplete(route) && !loading && fastest !== undefined)
+  const showingTripCard = $derived(isComplete(route) && !loading && visibleTrips.length > 0)
 
   /** True when both from and to are chosen, so trips can be searched. */
   function isComplete(r: Route): boolean {
     return r.from !== null && r.to !== null
   }
 
-  // Counts loads, so an answer for an old route can't replace a newer one
-  // (e.g. the user picks a new stop while the previous search is still running).
+  // Plain variables (no $state): they steer loading, but the screen never shows them.
+  // Counts refreshes, so only the newest one may update the list.
   let latestLoadId = 0
+  // Goes up whenever the route changes, so answers for the old route are thrown away.
+  let routeVersion = 0
+  // Departures before this time are loaded. Null until the first load.
+  let loadedUntil: Date | null = null
+  let loadingMore = false
 
+  /**
+   * Refreshes everything loaded so far (from now until loadedUntil, at least an
+   * hour) with fresh real-time data, in one request. Runs on start, every
+   * minute, and when the app comes back on screen.
+   */
   async function loadTrips() {
     // Copy the two ends now; `route` may change while we wait for answers.
     const { from, to } = route
@@ -83,30 +105,101 @@
     }
     latestLoadId += 1
     const loadId = latestLoadId
+    const version = routeVersion
+    const start = new Date()
+    const windowMinutes = refreshWindowMinutes(start, loadedUntil)
+    const pages = Math.ceil(windowMinutes / PAGE_MINUTES)
+    let succeeded = false
     try {
-      const found = await fetchTrips(stopToLocation(from), stopToLocation(to), { count: 8 })
-      if (loadId === latestLoadId) {
-        trips = found
+      const found = await fetchTrips(stopToLocation(from), stopToLocation(to), {
+        departAfter: start,
+        searchWindowMinutes: windowMinutes,
+        count: TRIPS_PER_PAGE * pages,
+      })
+      if (loadId === latestLoadId && version === routeVersion) {
+        const refreshedUntil = addMinutes(start, windowMinutes)
+        trips = applyRefresh(trips, found, refreshedUntil)
+        if (loadedUntil === null || refreshedUntil > loadedUntil) {
+          loadedUntil = refreshedUntil
+        }
         errorMessage = null
+        succeeded = true
       }
     } catch (error) {
-      if (loadId === latestLoadId) {
+      if (loadId === latestLoadId && version === routeVersion) {
         errorMessage = error instanceof EnturError ? error.message : 'Noe gikk galt.'
       }
     } finally {
-      if (loadId === latestLoadId) {
+      if (loadId === latestLoadId && version === routeVersion) {
         loading = false
         now = new Date()
       }
     }
+    if (succeeded) {
+      loadMoreIfNeeded() // e.g. the first hour had only a few departures
+    }
+  }
+
+  /**
+   * Loads the next hour of departures, and keeps going while few are left after
+   * the selected one: an hour can be empty (e.g. at night), so it skips ahead,
+   * but gives up after MAX_EMPTY_PAGES_IN_A_ROW empty hours.
+   */
+  async function loadMoreIfNeeded() {
+    const { from, to } = route
+    if (loadingMore || loadedUntil === null || from === null || to === null) {
+      return
+    }
+    const version = routeVersion
+    loadingMore = true
+    let emptyPagesInARow = 0
+    try {
+      while (
+        version === routeVersion &&
+        loadedUntil !== null &&
+        shouldLoadMore(selectedIndex, visibleTrips.length) &&
+        emptyPagesInARow < MAX_EMPTY_PAGES_IN_A_ROW
+      ) {
+        const pageStart: Date = loadedUntil
+        const found = await fetchTrips(stopToLocation(from), stopToLocation(to), {
+          departAfter: pageStart,
+          searchWindowMinutes: PAGE_MINUTES,
+          count: TRIPS_PER_PAGE,
+        })
+        if (version !== routeVersion) {
+          return // the route changed while we waited; this page is for the old one
+        }
+        trips = mergeTrips(trips, found)
+        loadedUntil = addMinutes(pageStart, PAGE_MINUTES)
+        emptyPagesInARow = found.length === 0 ? emptyPagesInARow + 1 : 0
+      }
+    } catch {
+      // Quietly stop: the next scroll or the minute refresh tries again.
+    } finally {
+      loadingMore = false
+    }
+  }
+
+  /** Forgets the loaded departures and the selection, e.g. when the route changes. */
+  function resetDepartures() {
+    routeVersion += 1
+    trips = []
+    loadedUntil = null
+    selectedKey = null
+    errorMessage = null
+  }
+
+  /** Called when the user moves to another departure in the list. */
+  function onSelect(index: number) {
+    selectedKey = tripKey(visibleTrips[index])
+    loadMoreIfNeeded()
   }
 
   /** Saves a new route and loads trips for it, dropping the old route's trips. */
   function useRoute(newRoute: Route) {
     route = newRoute
     saveRoute(newRoute)
-    trips = []
-    errorMessage = null
+    resetDepartures()
     loading = isComplete(newRoute)
     loadTrips()
   }
@@ -154,8 +247,7 @@
     autoNote = directionNote(choice.reason)
     route = choice.route
     saveRoute(route)
-    trips = []
-    errorMessage = null
+    resetDepartures()
     loading = true
   }
 
@@ -171,6 +263,7 @@
   /** Runs when the app opens, and each time it comes back on screen. */
   async function onAppShown() {
     await chooseDirectionIfDue()
+    selectedKey = null // back to the first departure: what you want to see on opening
     loadTrips()
   }
 
@@ -207,7 +300,8 @@
   })
 </script>
 
-<main>
+<!-- class:fill={...} adds the class "fill" while the trips are shown (not on the settings page). -->
+<main class:fill={!showSettings}>
   {#if showSettings}
     <SettingsPage
       {savedPlaces}
@@ -234,22 +328,20 @@
       <p class="status">Velg stoppestedet du skal til i feltet «Til».</p>
     {:else if loading}
       <p class="status">Henter reiser …</p>
-    {:else if fastest}
-      <TripCard from={fromName} to={toName} trip={fastest} {now} onsettings={openSettings} />
-
+    {:else if visibleTrips.length > 0}
       {#if errorMessage}
         <!-- Old trips are still shown; just say that the refresh failed. -->
         <p class="status error">{errorMessage}</p>
       {/if}
-
-      {#if laterTrips.length > 0}
-        <h2>Senere avganger</h2>
-        <ul class="later">
-          {#each laterTrips as trip}
-            <TripRow {trip} {now} />
-          {/each}
-        </ul>
-      {/if}
+      <DepartureList
+        trips={visibleTrips}
+        {selectedIndex}
+        {now}
+        from={fromName}
+        to={toName}
+        onselect={onSelect}
+        onsettings={openSettings}
+      />
     {:else if errorMessage}
       <p class="status error">{errorMessage}</p>
       <button onclick={loadTrips}>Prøv igjen</button>
@@ -265,6 +357,16 @@
     margin: 0 auto;
     /* calc(...) adds the iPhone's notch/status-bar height to the normal padding. */
     padding: calc(env(safe-area-inset-top) + 1rem) 1rem calc(env(safe-area-inset-bottom) + 1rem);
+    box-sizing: border-box; /* the padding counts inside the height below, not on top of it */
+  }
+
+  /* With trips shown, the page is exactly one screen tall, and the departure list
+     fills what the fields above leave over. dvh = the visible height, which on
+     iPhone changes as Safari's toolbars show and hide. */
+  main.fill {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
   }
 
   /* Used when there is no trip card to hold the settings button. */
@@ -278,24 +380,6 @@
     color: var(--muted);
     font-size: 0.8125rem;
     text-align: center;
-  }
-
-  h2 {
-    margin: 1.5rem 0 0.75rem;
-    font-size: 0.875rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--muted);
-  }
-
-  .later {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 
   .status {

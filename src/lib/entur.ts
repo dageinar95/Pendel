@@ -62,8 +62,14 @@ export interface Trip {
 export interface TripSearchOptions {
   /** Earliest departure. Defaults to now. */
   departAfter?: Date
-  /** How many trips to ask for. Defaults to 6. */
+  /** Most trips to return. Defaults to 6. */
   count?: number
+  /**
+   * Return every trip departing within this many minutes after `departAfter`
+   * (up to `count`). Without it, Entur returns the next `count` trips however
+   * far ahead they are.
+   */
+  searchWindowMinutes?: number
 }
 
 /** A stop found by searchStops, e.g. Lillestrøm stasjon. */
@@ -171,8 +177,8 @@ function categoriesToModes(categories: string[]): string[] {
 
 // The GraphQL query. `$from`, `$to` etc. are filled in from `variables` in the request.
 const TRIP_QUERY = `
-query Trips($from: Location!, $to: Location!, $dateTime: DateTime, $count: Int) {
-  trip(from: $from, to: $to, dateTime: $dateTime, numTripPatterns: $count) {
+query Trips($from: Location!, $to: Location!, $dateTime: DateTime, $count: Int, $searchWindow: Int) {
+  trip(from: $from, to: $to, dateTime: $dateTime, numTripPatterns: $count, searchWindow: $searchWindow) {
     tripPatterns {
       aimedStartTime
       expectedStartTime
@@ -215,6 +221,8 @@ export async function fetchTrips(
     to: toEnturLocation(to),
     dateTime: (options.departAfter ?? new Date()).toISOString(),
     count: options.count ?? 6,
+    // undefined is left out of the JSON, so Entur then uses its own default.
+    searchWindow: options.searchWindowMinutes,
   }
 
   let response: Response

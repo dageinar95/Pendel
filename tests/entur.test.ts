@@ -143,6 +143,14 @@ describe('fetchTrips', () => {
     })
   })
 
+  it('sends the search window when one is given', async () => {
+    const { fn, calls } = fakeFetch(SAMPLE_RESPONSE)
+    await fetchTrips(OSLO_S, LILLESTROM, { count: 50, searchWindowMinutes: 60 }, fn)
+    const body = JSON.parse(calls[0].init.body as string)
+    expect(body.variables.searchWindow).toBe(60)
+    expect(body.query).toContain('searchWindow: $searchWindow')
+  })
+
   it('throws EnturError on an HTTP error status', async () => {
     const { fn } = fakeFetch({}, 503)
     await expect(fetchTrips(OSLO_S, LILLESTROM, {}, fn)).rejects.toThrow(EnturError)
