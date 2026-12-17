@@ -7,6 +7,15 @@
   --accent: #22c55e;
   --warning: #fbbf24;
 
+  /* One colour per transport mode, used by line chips and the trip timeline. */
+  --mode-rail: #2563eb;
+  --mode-bus: #dc2626;
+  --mode-tram: #0891b2;
+  --mode-metro: #ea580c;
+  --mode-water: #0d9488;
+  --mode-air: #7c3aed;
+  --mode-other: #475569;
+
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);

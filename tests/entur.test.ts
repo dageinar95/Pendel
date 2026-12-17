@@ -30,8 +30,9 @@ const SAMPLE_RESPONSE = {
               expectedStartTime: '2026-12-17T13:26:00+01:00',
               expectedEndTime: '2026-12-17T13:36:00+01:00',
               realtime: true,
+              distance: 17476,
               fromPlace: { name: 'Oslo S', quay: { publicCode: '11' } },
-              toPlace: { name: 'Lillestrøm stasjon' },
+              toPlace: { name: 'Lillestrøm stasjon', quay: { publicCode: '4' } },
               line: { publicCode: 'RE11', name: 'Eidsvoll-Oslo S-Skien' },
             },
             {
@@ -40,8 +41,10 @@ const SAMPLE_RESPONSE = {
               expectedStartTime: '2026-12-17T13:36:00+01:00',
               expectedEndTime: '2026-12-17T13:42:00+01:00',
               realtime: false,
-              fromPlace: { name: 'Lillestrøm stasjon', quay: null },
-              toPlace: { name: 'Destinasjon' },
+              distance: 276.5,
+              // Entur sends "" when a stop has no platform code.
+              fromPlace: { name: 'Lillestrøm stasjon', quay: { publicCode: '' } },
+              toPlace: { name: 'Destinasjon', quay: null },
               line: null,
             },
           ],
@@ -88,6 +91,8 @@ describe('parseTripResponse', () => {
     expect(train.mode).toBe('rail')
     expect(train.lineCode).toBe('RE11')
     expect(train.platform).toBe('11')
+    expect(train.toPlatform).toBe('4')
+    expect(train.distanceMeters).toBe(17476)
     expect(train.realtime).toBe(true)
   })
 
@@ -96,7 +101,9 @@ describe('parseTripResponse', () => {
     expect(walk.mode).toBe('foot')
     expect(walk.lineCode).toBeNull()
     expect(walk.lineName).toBeNull()
-    expect(walk.platform).toBeNull()
+    expect(walk.platform).toBeNull() // "" from Entur becomes null
+    expect(walk.toPlatform).toBeNull()
+    expect(walk.distanceMeters).toBe(276.5)
   })
 
   it('returns an empty list when Entur finds no trips', () => {
@@ -148,7 +155,17 @@ describe('fetchTrips', () => {
 // A trimmed copy of a real geocoder answer for "lillestr".
 const SAMPLE_STOP_SEARCH = {
   features: [
-    { properties: { id: 'NSR:StopPlace:62339', name: 'Lillestrøm stasjon', locality: 'Lillestrøm' } },
+    {
+      properties: {
+        id: 'NSR:StopPlace:62339',
+        name: 'Lillestrøm stasjon',
+        locality: 'Lillestrøm',
+        // Repeats and a mix of categories, as Entur really sends them.
+        category: ['onstreetBus', 'railStation', 'onstreetBus', 'someNewCategory'],
+      },
+    },
+    { properties: { id: 'NSR:StopPlace:62790', name: 'Lillestrøm bussterminal' } },
+    // The same stop again, as when two sources both know it: should be skipped.
     { properties: { id: 'NSR:StopPlace:62790', name: 'Lillestrøm bussterminal' } },
     // Not a stop place, so it should be skipped.
     { properties: { id: 'GOOGLE:POI:123', name: 'Lillestrøm torv', locality: 'Lillestrøm' } },
@@ -156,10 +173,15 @@ const SAMPLE_STOP_SEARCH = {
 }
 
 describe('parseStopSearchResponse', () => {
-  it('keeps stop places and maps their fields', () => {
+  it('keeps each stop place once and maps its fields', () => {
     expect(parseStopSearchResponse(SAMPLE_STOP_SEARCH)).toEqual([
-      { id: 'NSR:StopPlace:62339', name: 'Lillestrøm stasjon', locality: 'Lillestrøm' },
-      { id: 'NSR:StopPlace:62790', name: 'Lillestrøm bussterminal', locality: null },
+      {
+        id: 'NSR:StopPlace:62339',
+        name: 'Lillestrøm stasjon',
+        locality: 'Lillestrøm',
+        modes: ['rail', 'bus'], // unique, train first, unknown category ignored
+      },
+      { id: 'NSR:StopPlace:62790', name: 'Lillestrøm bussterminal', locality: null, modes: [] },
     ])
   })
 })

@@ -5,6 +5,8 @@ Living document for product requirements and decisions. Technical working instru
 ## Decisions
 - 2026-12-17: Norway only, with Entur as the only data source.
 - 2026-12-17: Stack: TypeScript + Svelte 5 + Vite, vite-plugin-pwa, Vitest, hosted on GitHub Pages. No backend or database for the MVP.
+- 2026-12-17: Starting point is either a specific stop (train, metro, bus, tram, etc.) or "current location". It is chosen in a search bar at the very top of the screen and saved in `localStorage`. Whether the bar stays there or moves (e.g. into settings) is TBD.
+- 2026-12-17 (planned, details later): a very brief start-up wizard that asks for the user's preferences on first launch.
 
 ## Vision
 Open the app -> instantly see the fastest way from A to B. No buttons, no menus.
@@ -20,7 +22,6 @@ Open the app -> instantly see the fastest way from A to B. No buttons, no menus.
 - Widget, if a PWA can provide one.
 - Settings page (details to come).
 - Ideas to consider:
-  - Start from current physical location vs. a fixed chosen station.
   - "Realistic" trips only: e.g. a fixed "I'm always 5 min away" buffer, so trips you can't catch are hidden.
 
 ## Open questions / technical notes

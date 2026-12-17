@@ -35,6 +35,10 @@ export interface Leg {
   toName: string
   /** Platform or stop letter at the start, e.g. "11". Null if unknown. */
   platform: string | null
+  /** Platform or stop letter at the end. Null if unknown. */
+  toPlatform: string | null
+  /** Length of the leg in metres (for walks: the walking distance). */
+  distanceMeters: number
   /** Scheduled departure. */
   aimedDeparture: Date
   /** Departure including real-time delays (equals aimed when there is no real-time data). */
@@ -67,6 +71,8 @@ export interface StopSearchResult {
   name: string
   /** Town or municipality, e.g. "Lillestrøm". Null if Entur does not say. */
   locality: string | null
+  /** Transport modes served here, in our mode names ("rail", "metro", "bus", "tram", ...). */
+  modes: string[]
 }
 
 /** Thrown when Entur cannot be reached or answers with an error. */
@@ -88,8 +94,9 @@ interface RawLeg {
   expectedStartTime: string
   expectedEndTime: string
   realtime: boolean
+  distance: number
   fromPlace: { name: string; quay: { publicCode: string | null } | null }
-  toPlace: { name: string }
+  toPlace: { name: string; quay: { publicCode: string | null } | null }
   line: { publicCode: string | null; name: string | null } | null
 }
 
@@ -108,7 +115,39 @@ interface RawResponse {
 
 // The geocoder answers with GeoJSON: a list of "features", one per place found.
 interface RawGeocoderResponse {
-  features: { properties: { id: string; name: string; locality?: string } }[]
+  features: {
+    properties: { id: string; name: string; locality?: string; category?: string[] }
+  }[]
+}
+
+// Entur's stop categories (from the national stop register) mapped to our mode names.
+const CATEGORY_TO_MODE: Record<string, string> = {
+  railStation: 'rail',
+  metroStation: 'metro',
+  onstreetTram: 'tram',
+  tramStation: 'tram',
+  onstreetBus: 'bus',
+  busStation: 'bus',
+  coachStation: 'bus',
+  ferryStop: 'water',
+  ferryPort: 'water',
+  harbourPort: 'water',
+  airport: 'air',
+}
+
+// The order modes are listed in: biggest first, like a departure board.
+const MODE_ORDER = ['rail', 'metro', 'tram', 'bus', 'water', 'air']
+
+/** Turns a list of categories (often with repeats) into unique modes in MODE_ORDER. */
+function categoriesToModes(categories: string[]): string[] {
+  const modes = new Set<string>() // a Set keeps each value once, like Java's HashSet
+  for (const category of categories) {
+    const mode = CATEGORY_TO_MODE[category]
+    if (mode) {
+      modes.add(mode)
+    }
+  }
+  return MODE_ORDER.filter((mode) => modes.has(mode))
 }
 
 // The GraphQL query. `$from`, `$to` etc. are filled in from `variables` in the request.
@@ -126,8 +165,9 @@ query Trips($from: Location!, $to: Location!, $dateTime: DateTime, $count: Int) 
         expectedStartTime
         expectedEndTime
         realtime
+        distance
         fromPlace { name quay { publicCode } }
-        toPlace { name }
+        toPlace { name quay { publicCode } }
         line { publicCode name }
       }
     }
@@ -224,17 +264,28 @@ export async function searchStops(
 
 /** Turns the geocoder's GeoJSON into StopSearchResults. Exported for tests. */
 export function parseStopSearchResponse(json: RawGeocoderResponse): StopSearchResult[] {
-  return (
-    json.features
-      .map((feature) => feature.properties)
-      // Only stop places can be used for trip planning; skip anything else.
-      .filter((place) => place.id.startsWith('NSR:StopPlace:'))
-      .map((place) => ({
-        id: place.id,
-        name: place.name,
-        locality: place.locality ?? null,
-      }))
-  )
+  const results: StopSearchResult[] = []
+  const seenIds = new Set<string>()
+
+  for (const feature of json.features) {
+    const place = feature.properties
+    // Only stop places can be used for trip planning; skip anything else.
+    if (!place.id.startsWith('NSR:StopPlace:')) {
+      continue
+    }
+    // The geocoder merges several sources and can list the same stop twice.
+    if (seenIds.has(place.id)) {
+      continue
+    }
+    seenIds.add(place.id)
+    results.push({
+      id: place.id,
+      name: place.name,
+      locality: place.locality ?? null,
+      modes: categoriesToModes(place.category ?? []),
+    })
+  }
+  return results
 }
 
 /** Converts our Location into the shape Entur's `Location` input type expects. */
@@ -280,10 +331,18 @@ function parseLeg(raw: RawLeg): Leg {
     lineName: raw.line?.name ?? null,
     fromName: raw.fromPlace.name,
     toName: raw.toPlace.name,
-    platform: raw.fromPlace.quay?.publicCode ?? null,
+    platform: platformCode(raw.fromPlace.quay),
+    toPlatform: platformCode(raw.toPlace.quay),
+    distanceMeters: raw.distance,
     aimedDeparture: new Date(raw.aimedStartTime),
     expectedDeparture: new Date(raw.expectedStartTime),
     expectedArrival: new Date(raw.expectedEndTime),
     realtime: raw.realtime,
   }
+}
+
+/** A stop's platform code, or null when there is none. Entur sometimes sends "" for "none". */
+function platformCode(quay: { publicCode: string | null } | null): string | null {
+  const code = quay?.publicCode ?? ''
+  return code === '' ? null : code
 }

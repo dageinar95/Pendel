@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Leg, Trip } from '../src/lib/entur'
 import {
   departureDelayMinutes,
+  describeStop,
   modeLabel,
   rideLegs,
   sortByArrival,
@@ -19,6 +20,8 @@ function leg(overrides: Partial<Leg>): Leg {
     fromName: 'A',
     toName: 'B',
     platform: null,
+    toPlatform: null,
+    distanceMeters: 0,
     aimedDeparture: time,
     expectedDeparture: time,
     expectedArrival: time,
@@ -107,5 +110,17 @@ describe('modeLabel', () => {
     expect(modeLabel('rail')).toBe('Tog')
     expect(modeLabel('metro')).toBe('T-bane')
     expect(modeLabel('cableway')).toBe('cableway')
+  })
+})
+
+describe('describeStop', () => {
+  it('lists the town and the transport modes', () => {
+    const stop = { id: 'NSR:StopPlace:1', name: 'Majorstuen', locality: 'Oslo', modes: ['metro', 'tram', 'bus'] }
+    expect(describeStop(stop)).toBe('Oslo · T-bane · Trikk · Buss')
+  })
+
+  it('leaves out a missing town', () => {
+    const stop = { id: 'NSR:StopPlace:2', name: 'Ukjent', locality: null, modes: ['bus'] }
+    expect(describeStop(stop)).toBe('Buss')
   })
 })

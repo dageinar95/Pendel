@@ -18,7 +18,7 @@
     </li>
   {:else}
     <!-- {:else} inside #each shows when the list is empty: a walk-only trip. -->
-    <li class="chip" data-mode="foot">Gå</li>
+    <li class="chip" data-mode="foot" aria-label="Gå">🚶</li>
   {/each}
 </ul>
 
@@ -37,18 +37,18 @@
     padding: 0.2rem 0.55rem;
     border-radius: 0.5rem;
     font-size: 0.875rem;
-    background: var(--chip, #475569);
+    background: var(--chip, var(--mode-other));
     color: #fff;
   }
 
   /* [data-mode='rail'] matches elements whose data-mode attribute is "rail". */
-  .chip[data-mode='rail'] { --chip: #2563eb; }
+  .chip[data-mode='rail'] { --chip: var(--mode-rail); }
   .chip[data-mode='bus'],
-  .chip[data-mode='coach'] { --chip: #dc2626; }
-  .chip[data-mode='tram'] { --chip: #0891b2; }
-  .chip[data-mode='metro'] { --chip: #ea580c; }
-  .chip[data-mode='water'] { --chip: #0d9488; }
-  .chip[data-mode='air'] { --chip: #7c3aed; }
+  .chip[data-mode='coach'] { --chip: var(--mode-bus); }
+  .chip[data-mode='tram'] { --chip: var(--mode-tram); }
+  .chip[data-mode='metro'] { --chip: var(--mode-metro); }
+  .chip[data-mode='water'] { --chip: var(--mode-water); }
+  .chip[data-mode='air'] { --chip: var(--mode-air); }
 
   .arrow {
     color: var(--muted);
