@@ -34,33 +34,46 @@
 {/snippet}
 
 {#if first}
-  <ol class="route">
-    <li class="step">{@render item(first)}</li>
-    {#each rest as entry}
-      <!-- Each arrow is kept together with the item after it. When the pair doesn't
-           fit, the whole pair moves to the next line, so every new line starts
-           with an arrow at the left edge. -->
-      <li class="step">
-        <span class="arrow" aria-hidden="true">→</span>
-        {@render item(entry)}
-      </li>
-    {/each}
-  </ol>
+  <!-- Two columns: the first item alone, then everything else. When the rest wraps,
+       each new line starts in the second column, so its arrow sits right under
+       the first arrow of the first line. -->
+  <div class="route">
+    <span class="step">{@render item(first)}</span>
+    <ol class="rest">
+      {#each rest as entry}
+        <!-- Each arrow is kept together with the item after it. When the pair doesn't
+             fit, the whole pair moves to the next line, so every new line starts
+             with an arrow. -->
+        <li class="step">
+          <span class="arrow" aria-hidden="true">→</span>
+          {@render item(entry)}
+        </li>
+      {/each}
+    </ol>
+  </div>
 {/if}
 
 <style>
   .route {
+    display: grid;
+    grid-template-columns: auto 1fr; /* first column only as wide as the first item */
+    column-gap: 0.375rem;
+    align-items: start; /* keep the first item on the first line, not centred on all lines */
+    font-size: 0.9375rem;
+    text-align: left;
+  }
+
+  .rest {
     display: flex;
     flex-wrap: wrap; /* continue on the next line when it doesn't fit */
     gap: 0.375rem;
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 0.9375rem;
-    text-align: left;
   }
 
-  /* Same minimum height for every step, so text and the taller chips line up. */
+  /* Same minimum height for every step (the first item too), so text and the
+     taller chips line up across the two columns. */
   .step {
     display: flex;
     align-items: center;
