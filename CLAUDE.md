@@ -28,7 +28,7 @@ Run `check` and `test` before saying a change is done.
 - `src/App.svelte`: root component.
 - `src/lib/components/`: UI components (`*.svelte`).
 - `src/lib/`: plain TypeScript logic (Entur client, settings, time helpers). Keep logic here, out of components, so it can be unit-tested.
-- Tests sit next to the code as `*.test.ts`.
+- `tests/`: unit tests as `*.test.ts`, one per module (`src/lib/entur.ts` -> `tests/entur.test.ts`), kept apart from the code like Maven's `src/test`.
 
 ## Conventions
 - The UI is in Norwegian (bokmål). Code, comments and commit messages are in English.
