@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Leg, Trip } from '../src/lib/entur'
 import {
+  aimedBoardingTime,
   boardingTime,
   departureDelayMinutes,
   describeStop,
@@ -119,6 +120,16 @@ describe('boardingTime', () => {
   it("is the trip's own departure for a walk-only trip", () => {
     const walkOnly = trip('12:00', '12:20', [leg({ mode: 'foot', expectedDeparture: utc('12:00') })])
     expect(boardingTime(walkOnly)).toEqual(utc('12:00'))
+  })
+})
+
+describe('aimedBoardingTime', () => {
+  it('is the scheduled departure of the first ride, skipping a walk at the start', () => {
+    const walkThenLateBus = trip('12:00', '12:30', [
+      leg({ mode: 'foot', aimedDeparture: utc('12:00') }),
+      leg({ mode: 'bus', aimedDeparture: utc('12:05'), expectedDeparture: utc('12:07') }),
+    ])
+    expect(aimedBoardingTime(walkThenLateBus)).toEqual(utc('12:05'))
   })
 })
 

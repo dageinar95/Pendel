@@ -1,6 +1,41 @@
-/** Formats a time of day as "HH:mm" in Norwegian style. */
+/** Formats a time of day as "HH:mm" (24-hour, Norwegian style), in the phone's time zone. */
 export function formatClock(date: Date): string {
-  return date.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' })
+  const parts = clockParts(date, date)
+  return `${parts.hours}:${parts.minutes}`
+}
+
+/** A clock time split into hours and minutes, each marked if it differs from the timetable. */
+export interface ClockParts {
+  /** Two digits, e.g. "08". */
+  hours: string
+  /** Two digits, e.g. "05". */
+  minutes: string
+  /** True when the expected hour is not the scheduled one (e.g. 07:58 delayed to 08:01). */
+  hoursChanged: boolean
+  /** True when the expected minutes are not the scheduled ones. */
+  minutesChanged: boolean
+}
+
+/**
+ * Splits the expected time into hours and minutes, and says which of them
+ * differ from the scheduled (aimed) time as shown on screen. Used to colour
+ * exactly the digits a delay changed, so it is clear the time already
+ * includes the delay.
+ */
+export function clockParts(expected: Date, aimed: Date): ClockParts {
+  const hours = twoDigits(expected.getHours())
+  const minutes = twoDigits(expected.getMinutes())
+  return {
+    hours,
+    minutes,
+    hoursChanged: hours !== twoDigits(aimed.getHours()),
+    minutesChanged: minutes !== twoDigits(aimed.getMinutes()),
+  }
+}
+
+/** 5 -> "05", 12 -> "12". */
+function twoDigits(value: number): string {
+  return String(value).padStart(2, '0')
 }
 
 /**

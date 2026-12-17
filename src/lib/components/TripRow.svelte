@@ -1,8 +1,9 @@
 <script lang="ts">
   // A compact line in the list of later trips under the main card.
   import type { Trip } from '../entur'
-  import { formatClock, formatDepartsIn, formatDuration } from '../time'
-  import { boardingTime, departureDelayMinutes } from '../trips'
+  import { formatDepartsIn, formatDuration } from '../time'
+  import { aimedBoardingTime, boardingTime, departureDelayMinutes } from '../trips'
+  import Clock from './Clock.svelte'
   import LineChips from './LineChips.svelte'
 
   let { trip, now }: { trip: Trip; now: Date } = $props()
@@ -16,7 +17,9 @@
   <div class="when">
     <span class="departs-in">{formatDepartsIn(boardingTime(trip), now)}</span>
     <span class="times">
-      {formatClock(boardingTime(trip))} – {formatClock(trip.expectedArrival)}
+      <Clock expected={boardingTime(trip)} aimed={aimedBoardingTime(trip)} />
+      –
+      <Clock expected={trip.expectedArrival} aimed={trip.aimedArrival} />
       {#if delay > 0}<span class="delay">+{delay}</span>{/if}
     </span>
   </div>

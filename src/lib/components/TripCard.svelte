@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { Trip } from '../entur'
-  import { formatClock, formatDepartsIn, formatDuration } from '../time'
-  import { boardingTime, departureDelayMinutes, transferCount } from '../trips'
+  import { formatDepartsIn, formatDuration } from '../time'
+  import { aimedBoardingTime, boardingTime, departureDelayMinutes, transferCount } from '../trips'
+  import Clock from './Clock.svelte'
   import { loadTimelineExpanded, saveTimelineExpanded } from '../settings'
   import CompactRoute from './CompactRoute.svelte'
   import SettingsButton from './SettingsButton.svelte'
@@ -45,7 +46,9 @@
   </div>
   <p class="departs-in">{formatDepartsIn(boardingTime(trip), now)}</p>
   <p class="times">
-    {formatClock(boardingTime(trip))} – {formatClock(trip.expectedArrival)}
+    <Clock expected={boardingTime(trip)} aimed={aimedBoardingTime(trip)} />
+    –
+    <Clock expected={trip.expectedArrival} aimed={trip.aimedArrival} />
   </p>
   <p class="summary">
     <span class="duration">{formatDuration(duration)}</span>

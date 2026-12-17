@@ -38,13 +38,15 @@ export function transferCount(trip: Trip): number {
   return Math.max(rideLegs(trip).length - 1, 0)
 }
 
+/** The timetable's departure for the first vehicle, without delays (see boardingTime). */
+export function aimedBoardingTime(trip: Trip): Date {
+  const firstRide = rideLegs(trip)[0]
+  return firstRide ? firstRide.aimedDeparture : trip.aimedDeparture
+}
+
 /** Whole minutes the first vehicle is delayed (0 if on time or early). */
 export function departureDelayMinutes(trip: Trip): number {
-  const firstRide = rideLegs(trip)[0]
-  // `??` picks the right side when the left is undefined (a walk-only trip).
-  const expected = firstRide?.expectedDeparture ?? trip.expectedDeparture
-  const aimed = firstRide?.aimedDeparture ?? trip.aimedDeparture
-  const delayMs = expected.getTime() - aimed.getTime()
+  const delayMs = boardingTime(trip).getTime() - aimedBoardingTime(trip).getTime()
   return Math.max(Math.round(delayMs / 60_000), 0)
 }
 
