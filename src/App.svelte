@@ -1,31 +1,38 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import StartPicker from './lib/components/StartPicker.svelte'
+  import RouteBar from './lib/components/RouteBar.svelte'
   import TripCard from './lib/components/TripCard.svelte'
   import TripRow from './lib/components/TripRow.svelte'
-  import { EnturError, fetchTrips, type Location, type Trip } from './lib/entur'
+  import { EnturError, fetchTrips, type Trip } from './lib/entur'
   import { GeolocationError } from './lib/geolocation'
   import {
-    loadStartPoint,
-    saveStartPoint,
-    startPointLabel,
-    startPointToLocation,
-    type StartPoint,
+    addRecentPlace,
+    choosePlace,
+    flipRoute,
+    loadRecentPlaces,
+    loadRoute,
+    placeLabel,
+    placeToLocation,
+    saveRecentPlaces,
+    saveRoute,
+    type PlaceChoice,
+    type Route,
+    type RouteSide,
+    type StopChoice,
   } from './lib/settings'
   import { sortByArrival, upcomingTrips } from './lib/trips'
-
-  // Fixed destination until it can be chosen too. Id comes from Entur's stop search.
-  const TO_NAME = 'Lillestrøm'
-  const TO: Location = { kind: 'stop', stopPlaceId: 'NSR:StopPlace:62339' }
 
   const REFRESH_EVERY_MS = 60_000 // fetch fresh real-time data once a minute
   const CLOCK_TICK_MS = 15_000 // update "om X min" texts this often
 
+  // Read once, when the app starts.
+  const savedRoute = loadRoute()
+
   // $state marks variables the UI depends on: changing them updates the screen.
-  const savedStart = loadStartPoint() // read once, when the app starts
-  let startPoint = $state<StartPoint | null>(savedStart)
+  let route = $state<Route>(savedRoute)
+  let recent = $state<StopChoice[]>(loadRecentPlaces())
   let trips = $state<Trip[]>([])
-  let loading = $state(savedStart !== null) // nothing to load until a start is chosen
+  let loading = $state(isComplete(savedRoute)) // nothing to load until both ends are chosen
   let errorMessage = $state<string | null>(null)
   let now = $state(new Date())
 
@@ -33,21 +40,30 @@
   const visibleTrips = $derived(sortByArrival(upcomingTrips(trips, now)))
   const fastest = $derived(visibleTrips[0])
   const laterTrips = $derived(visibleTrips.slice(1))
-  const fromName = $derived(startPoint ? startPointLabel(startPoint) : '')
+  const fromName = $derived(route.from ? placeLabel(route.from) : '')
+  const toName = $derived(route.to ? placeLabel(route.to) : '')
 
-  // Counts loads, so an answer for an old start point can't replace a newer one
+  /** True when both from and to are chosen, so trips can be searched. */
+  function isComplete(r: Route): boolean {
+    return r.from !== null && r.to !== null
+  }
+
+  // Counts loads, so an answer for an old route can't replace a newer one
   // (e.g. the user picks a new stop while the previous search is still running).
   let latestLoadId = 0
 
   async function loadTrips() {
-    if (startPoint === null) {
+    // Copy the two ends now; `route` may change while we wait for answers.
+    const { from, to } = route
+    if (from === null || to === null) {
       return
     }
     latestLoadId += 1
     const loadId = latestLoadId
     try {
-      const from = await startPointToLocation(startPoint)
-      const found = await fetchTrips(from, TO, { count: 8 })
+      const fromLocation = await placeToLocation(from)
+      const toLocation = await placeToLocation(to)
+      const found = await fetchTrips(fromLocation, toLocation, { count: 8 })
       if (loadId === latestLoadId) {
         trips = found
         errorMessage = null
@@ -67,14 +83,24 @@
     }
   }
 
-  function onStartChange(newStart: StartPoint) {
-    startPoint = newStart
-    saveStartPoint(newStart)
-    // Clear the old trips: they belong to the previous start point.
+  /** Saves a new route and loads trips for it, dropping the old route's trips. */
+  function useRoute(newRoute: Route) {
+    route = newRoute
+    saveRoute(newRoute)
     trips = []
     errorMessage = null
-    loading = true
+    loading = isComplete(newRoute)
     loadTrips()
+  }
+
+  function onPlaceChange(side: RouteSide, place: PlaceChoice) {
+    recent = addRecentPlace(recent, place)
+    saveRecentPlaces(recent)
+    useRoute(choosePlace(route, side, place))
+  }
+
+  function onFlip() {
+    useRoute(flipRoute(route))
   }
 
   // When the app comes back to the screen (e.g. reopened from the home screen),
@@ -102,14 +128,16 @@
 </script>
 
 <main>
-  <StartPicker value={startPoint} onchange={onStartChange} />
+  <RouteBar {route} {recent} onchange={onPlaceChange} onflip={onFlip} />
 
-  {#if startPoint === null}
-    <p class="status">Velg hvor du reiser fra i feltet over: et stoppested, eller din posisjon.</p>
+  {#if route.from === null}
+    <p class="status">Velg hvor du reiser fra: et stoppested, eller din posisjon.</p>
+  {:else if route.to === null}
+    <p class="status">Velg hvor du skal i feltet «Til».</p>
   {:else if loading}
     <p class="status">Henter reiser …</p>
   {:else if fastest}
-    <TripCard from={fromName} to={TO_NAME} trip={fastest} {now} />
+    <TripCard from={fromName} to={toName} trip={fastest} {now} />
 
     {#if errorMessage}
       <!-- Old trips are still shown; just say that the refresh failed. -->
@@ -128,7 +156,7 @@
     <p class="status error">{errorMessage}</p>
     <button onclick={loadTrips}>Prøv igjen</button>
   {:else}
-    <p class="status">Fant ingen reiser fra {fromName} til {TO_NAME}.</p>
+    <p class="status">Fant ingen reiser fra {fromName} til {toName}.</p>
   {/if}
 </main>
 

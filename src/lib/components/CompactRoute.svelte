@@ -5,9 +5,15 @@
   import { buildCompactRoute, buildTimeline } from '../timeline'
   import { modeLabel } from '../trips'
 
-  let { trip, startName }: { trip: Trip; startName: string } = $props()
+  interface Props {
+    trip: Trip
+    startName: string
+    endName: string
+  }
 
-  const items = $derived(buildCompactRoute(buildTimeline(trip, startName)))
+  let { trip, startName, endName }: Props = $props()
+
+  const items = $derived(buildCompactRoute(buildTimeline(trip, startName, endName)))
 </script>
 
 <ol class="route">

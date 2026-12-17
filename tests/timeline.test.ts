@@ -111,6 +111,11 @@ describe('buildTimeline', () => {
     expect(buildTimeline(quick, 'A')[1]).toMatchObject({ kind: 'walk', durationMinutes: 1 })
   })
 
+  it('uses the given destination name instead of Entur\'s', () => {
+    const toHere = buildTimeline(WALK_BUS_TRAIN, 'Oslo S', 'Min posisjon')
+    expect(toHere[toHere.length - 1]).toMatchObject({ kind: 'place', name: 'Min posisjon' })
+  })
+
   it('returns nothing for a trip without legs', () => {
     expect(buildTimeline({ ...WALK_BUS_TRAIN, legs: [] }, 'A')).toEqual([])
   })

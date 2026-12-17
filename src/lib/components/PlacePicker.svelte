@@ -1,18 +1,26 @@
 <script lang="ts">
-  // Search bar at the top of the screen for choosing where trips start:
-  // a stop found by name, or the phone's current location.
+  // Search bar for choosing one end of the route ("Fra" or "Til"): a stop
+  // found by name, a recently used stop, or the phone's current location.
   import { EnturError, searchStops, type StopSearchResult } from '../entur'
-  import { startPointLabel, type StartPoint } from '../settings'
+  import { placeLabel, type PlaceChoice, type StopChoice } from '../settings'
   import { describeStop } from '../trips'
 
   interface Props {
+    /** Short text in front of the field: "Fra" or "Til". */
+    label: string
+    /** Shown in the empty field before anything is chosen. */
+    placeholder: string
     /** The current choice, or null if the user has not chosen yet. */
-    value: StartPoint | null
+    value: PlaceChoice | null
+    /** Recently used stops to offer before the user types anything. */
+    recent: StopChoice[]
     /** Called when the user picks something. A callback prop, like a listener interface. */
-    onchange: (startPoint: StartPoint) => void
+    onchange: (place: PlaceChoice) => void
+    /** Called when searching starts (true) and ends (false). Optional: `?` means it may be left out. */
+    oneditingchange?: (editing: boolean) => void
   }
 
-  let { value, onchange }: Props = $props()
+  let { label, placeholder, value, recent, onchange, oneditingchange }: Props = $props()
 
   // Wait this long after the last keystroke before searching, so typing
   // "lillestrøm" sends one request instead of ten.
@@ -25,13 +33,17 @@
   let searchError = $state<string | null>(null)
   // bind:this (in the markup) puts the <input> element here, so we can call blur() on it.
   let input = $state<HTMLInputElement>()
+  // The whole picker (field + list), to tell taps inside it from taps elsewhere.
+  let pickerElement = $state<HTMLDivElement>()
 
   // Plain variables (no $state): the screen never shows them, so no reactivity is needed.
   let searchTimer: ReturnType<typeof setTimeout> | undefined
   let latestSearchId = 0
 
   // When not editing, the field shows the current choice instead of the search text.
-  const shownText = $derived(editing ? query : value ? startPointLabel(value) : '')
+  const shownText = $derived(editing ? query : value ? placeLabel(value) : '')
+  // Recent stops are shown until the user starts typing; then search results take over.
+  const showRecent = $derived(query.trim().length === 0 && recent.length > 0)
   const showNoResults = $derived(
     query.trim().length >= 2 && !searching && !searchError && results.length === 0,
   )
@@ -44,17 +56,27 @@
     query = ''
     results = []
     searchError = null
+    oneditingchange?.(true) // `?.()` calls it only if it was given
   }
 
   function stopEditing() {
     editing = false
     clearTimeout(searchTimer)
     input?.blur() // closes the keyboard on the phone
+    oneditingchange?.(false)
   }
 
   function onInput(text: string) {
     query = text
     clearTimeout(searchTimer)
+    if (text.trim() === '') {
+      // Field emptied: drop old results so the recent stops show again.
+      latestSearchId += 1 // makes any search still on its way be ignored
+      results = []
+      searching = false
+      searchError = null
+      return
+    }
     searchTimer = setTimeout(() => runSearch(text), SEARCH_DELAY_MS)
   }
 
@@ -81,8 +103,25 @@
     }
   }
 
-  function choose(startPoint: StartPoint) {
-    onchange(startPoint)
+  // While searching, a tap anywhere outside this picker (the other field, a trip
+  // card, ...) closes the search, so two lists can never be open at once.
+  // $effect re-runs when `editing` changes; the function it returns removes the
+  // listener again, like unregistering an event listener in Java.
+  $effect(() => {
+    if (!editing) {
+      return
+    }
+    function onPointerDown(event: PointerEvent) {
+      if (pickerElement && !pickerElement.contains(event.target as Node)) {
+        stopEditing()
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  })
+
+  function choose(place: PlaceChoice) {
+    onchange(place)
     stopEditing()
   }
 
@@ -91,16 +130,16 @@
   }
 </script>
 
-<div class="picker">
+<div class="picker" bind:this={pickerElement}>
   <div class="bar-row">
-    <!-- A <label> around the input: tapping "Fra" also focuses the field. -->
+    <!-- A <label> around the input: tapping "Fra"/"Til" also focuses the field. -->
     <label class="bar">
-      <span class="prefix">Fra</span>
+      <span class="prefix">{label}</span>
       <input
         bind:this={input}
         type="search"
         value={shownText}
-        placeholder={editing ? 'Søk etter stoppested' : 'Velg hvor du reiser fra'}
+        placeholder={editing ? 'Søk etter stoppested' : placeholder}
         autocomplete="off"
         enterkeyhint="search"
         onfocus={startEditing}
@@ -124,6 +163,16 @@
           <span class="meta">Bruk der du er nå</span>
         </button>
       </li>
+      {#if showRecent}
+        <li class="section">Nylig brukt</li>
+        {#each recent as stop (stop.stopPlaceId)}
+          <li>
+            <button onclick={() => choose(stop)}>
+              <span class="name">🕘 {stop.name}</span>
+            </button>
+          </li>
+        {/each}
+      {/if}
       <!-- (stop.id) is a key: it tells Svelte which row is which when the list changes. -->
       {#each results as stop (stop.id)}
         <li>
@@ -148,7 +197,6 @@
   .picker {
     /* The results list is positioned relative to this box. */
     position: relative;
-    margin-bottom: 1rem;
   }
 
   .bar-row {
@@ -162,7 +210,9 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0 0.875rem;
+    /* var(--name, fallback): a parent can set --bar-padding-right to keep room for
+       something drawn on top of the field (RouteBar's flip button). */
+    padding: 0 var(--bar-padding-right, 0.875rem) 0 0.875rem;
     background: var(--surface);
     border-radius: 0.875rem;
   }
@@ -242,6 +292,16 @@
   .meta {
     color: var(--muted);
     font-size: 0.8125rem;
+  }
+
+  /* Small heading above the recently used stops. */
+  .section {
+    padding: 0.625rem 0.75rem 0.25rem;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
 
   .status {

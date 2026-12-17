@@ -58,12 +58,12 @@
         {#if expanded}
           <span class="route-title">Reiserute</span>
         {:else}
-          <CompactRoute {trip} startName={from} />
+          <CompactRoute {trip} startName={from} endName={to} />
         {/if}
       </div>
     </div>
     {#if expanded}
-      <div class="timeline"><TripTimeline {trip} startName={from} /></div>
+      <div class="timeline"><TripTimeline {trip} startName={from} endName={to} /></div>
     {/if}
   </div>
 </article>

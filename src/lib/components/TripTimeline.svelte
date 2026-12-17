@@ -10,11 +10,13 @@
     trip: Trip
     /** Name for the first place, e.g. "Min posisjon" or "Oslo S". */
     startName: string
+    /** Name for the destination. */
+    endName: string
   }
 
-  let { trip, startName }: Props = $props()
+  let { trip, startName, endName }: Props = $props()
 
-  const entries = $derived(buildTimeline(trip, startName))
+  const entries = $derived(buildTimeline(trip, startName, endName))
 </script>
 
 <ol class="timeline">

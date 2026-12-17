@@ -44,10 +44,11 @@ export type TimelineEntry = TimelinePlace | TimelineWalk | TimelineRide
 /**
  * Builds the timeline for a trip.
  * `startName` replaces the name of the very first place, because Entur calls a
- * start from GPS coordinates just "Origin".
+ * start from GPS coordinates just "Origin". `endName`, if given, likewise replaces
+ * the destination's name ("Destination" for GPS coordinates).
  * Stops that belong to the same station are merged into one place, see mergeSameStation.
  */
-export function buildTimeline(trip: Trip, startName: string): TimelineEntry[] {
+export function buildTimeline(trip: Trip, startName: string, endName?: string): TimelineEntry[] {
   const legs = trip.legs
   if (legs.length === 0) {
     return []
@@ -82,7 +83,7 @@ export function buildTimeline(trip: Trip, startName: string): TimelineEntry[] {
     } else {
       entries.push({
         kind: 'place',
-        name: leg.toName,
+        name: endName ?? leg.toName, // `??` uses Entur's name when endName is not given
         time: leg.expectedArrival,
         arrivedAt: leg.expectedArrival,
         platform: leg.toPlatform,
