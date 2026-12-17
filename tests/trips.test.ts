@@ -160,6 +160,26 @@ describe('departureDelayMinutes', () => {
     expect(departureDelayMinutes(early)).toBe(0)
   })
 
+  it('ignores a delay of less than a minute that does not change the shown time', () => {
+    const slightlyLate = trip('12:00', '12:30', [
+      leg({ aimedDeparture: utc('12:00'), expectedDeparture: new Date('2026-12-17T12:00:40Z') }),
+    ])
+    expect(departureDelayMinutes(slightlyLate)).toBe(0)
+  })
+
+  it('counts the minutes as shown on the clock, not rounded', () => {
+    // 12:00:00 -> 12:01:10: the clock shows 12:01, so +1 (rounding would also give 1)
+    const oneMinute = trip('12:00', '12:30', [
+      leg({ aimedDeparture: utc('12:00'), expectedDeparture: new Date('2026-12-17T12:01:10Z') }),
+    ])
+    expect(departureDelayMinutes(oneMinute)).toBe(1)
+    // 12:00:00 -> 12:02:50: the clock shows 12:02, so +2 (rounding would give 3)
+    const almostThree = trip('12:00', '12:30', [
+      leg({ aimedDeparture: utc('12:00'), expectedDeparture: new Date('2026-12-17T12:02:50Z') }),
+    ])
+    expect(departureDelayMinutes(almostThree)).toBe(2)
+  })
+
   it('ignores a walk at the start', () => {
     const walkThenLateBus = trip('12:00', '12:30', [
       leg({ mode: 'foot', aimedDeparture: utc('12:00'), expectedDeparture: utc('12:00') }),

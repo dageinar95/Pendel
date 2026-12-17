@@ -44,10 +44,20 @@ export function aimedBoardingTime(trip: Trip): Date {
   return firstRide ? firstRide.aimedDeparture : trip.aimedDeparture
 }
 
-/** Whole minutes the first vehicle is delayed (0 if on time or early). */
+/**
+ * Minutes the first vehicle is delayed, as the clock on screen shows it (0 if on
+ * time or early). The seconds are dropped from both times before comparing,
+ * like the clock does, so "+X" always matches the orange digits: 19:04:00 ->
+ * 19:04:40 is still 19:04 (no delay shown), 19:04:00 -> 19:05:10 is +1.
+ */
 export function departureDelayMinutes(trip: Trip): number {
-  const delayMs = boardingTime(trip).getTime() - aimedBoardingTime(trip).getTime()
-  return Math.max(Math.round(delayMs / 60_000), 0)
+  const delay = wholeMinutes(boardingTime(trip)) - wholeMinutes(aimedBoardingTime(trip))
+  return Math.max(delay, 0)
+}
+
+/** Minutes since 1970, with the seconds dropped (12:04:40 counts as 12:04). */
+function wholeMinutes(time: Date): number {
+  return Math.floor(time.getTime() / 60_000)
 }
 
 // Norwegian names for Entur's transport modes.
