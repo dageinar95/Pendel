@@ -1,4 +1,4 @@
-# RaskesteVei
+# Pendel
 
 A PWA for iPhone that shows the fastest public-transport trip between saved places in Norway the moment it opens.
 Product requirements and decisions: @REQUIREMENTS.md
@@ -32,7 +32,7 @@ Run `check` and `test` before saying a change is done.
 
 ## Conventions
 - The UI is in Norwegian (bokmål). Code, comments and commit messages are in English.
-- The app is served under `/RaskesteVei/` (Vite `base`). Never hard-code root-relative URLs in code.
+- The app is served under `/Pendel/` (Vite `base`, matching the GitHub repo name). Never hard-code root-relative URLs in code.
 - Target iOS Safari 16.4+. Respect safe areas (`env(safe-area-inset-*)`) and test standalone (home-screen) mode.
 - Update REQUIREMENTS.md when a product decision is made.
 

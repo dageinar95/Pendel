@@ -8,7 +8,7 @@ const JOURNEY_PLANNER_URL = 'https://api.entur.io/journey-planner/v3/graphql'
 const GEOCODER_URL = 'https://api.entur.io/geocoder/v1/autocomplete'
 
 // Entur asks every client to identify itself as "<organisation>-<application>".
-export const CLIENT_NAME = 'raskestevei-pwa'
+export const CLIENT_NAME = 'pendel-pwa'
 
 // ---------------------------------------------------------------------------
 // Public types: what the rest of the app works with.

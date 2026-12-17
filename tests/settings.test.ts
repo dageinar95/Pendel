@@ -13,6 +13,7 @@ import {
   loadRoute,
   loadSavedPlaces,
   loadTimelineExpanded,
+  migrateOldStorageKeys,
   MAX_RECENT_SHOWN,
   parsePlace,
   placeFromSearchResult,
@@ -199,7 +200,7 @@ describe('saveRoute and loadRoute', () => {
 
   it('reads a start saved by the older app version as "from"', () => {
     const storage = memoryStorage()
-    storage.setItem('raskestevei.startPoint', JSON.stringify(OSLO_S))
+    storage.setItem('pendel.startPoint', JSON.stringify(OSLO_S))
     expect(loadRoute(storage)).toEqual({ from: OSLO_S, to: null })
   })
 })
@@ -217,9 +218,9 @@ describe('saveRecentPlaces and loadRecentPlaces', () => {
 
   it('skips broken entries and ignores a broken list', () => {
     const storage = memoryStorage()
-    storage.setItem('raskestevei.recentStops', JSON.stringify([SKI, { kind: 'stop' }, 42]))
+    storage.setItem('pendel.recentStops', JSON.stringify([SKI, { kind: 'stop' }, 42]))
     expect(loadRecentPlaces(storage)).toEqual([SKI])
-    storage.setItem('raskestevei.recentStops', 'not json')
+    storage.setItem('pendel.recentStops', 'not json')
     expect(loadRecentPlaces(storage)).toEqual([])
   })
 })
@@ -339,7 +340,7 @@ describe('saveSavedPlaces and loadSavedPlaces', () => {
 
   it('never loads "current location" as home or work', () => {
     const storage = memoryStorage()
-    storage.setItem('raskestevei.home', JSON.stringify(HERE))
+    storage.setItem('pendel.home', JSON.stringify(HERE))
     expect(loadSavedPlaces(storage).home).toBeNull()
   })
 })
@@ -388,7 +389,39 @@ describe('saved times', () => {
 
   it('give null for unreadable text', () => {
     const storage = memoryStorage()
-    storage.setItem('raskestevei.lastHiddenAt', 'yesterday')
+    storage.setItem('pendel.lastHiddenAt', 'yesterday')
     expect(loadLastHiddenAt(storage)).toBeNull()
+  })
+})
+
+describe('migrateOldStorageKeys', () => {
+  it('moves data saved under the old app name to the new keys', () => {
+    const storage = memoryStorage()
+    storage.setItem('raskestevei.from', JSON.stringify(OSLO_S))
+    storage.setItem('raskestevei.timelineExpanded', 'true')
+
+    migrateOldStorageKeys(storage)
+
+    expect(loadRoute(storage).from).toEqual(OSLO_S)
+    expect(loadTimelineExpanded(storage)).toBe(true)
+    expect(storage.getItem('raskestevei.from')).toBeNull() // old key removed
+    expect(storage.getItem('raskestevei.timelineExpanded')).toBeNull()
+  })
+
+  it('keeps a value already saved under the new key', () => {
+    const storage = memoryStorage()
+    storage.setItem('raskestevei.from', JSON.stringify(OSLO_S))
+    storage.setItem('pendel.from', JSON.stringify(SKI))
+
+    migrateOldStorageKeys(storage)
+
+    expect(loadRoute(storage).from).toEqual(SKI)
+  })
+
+  it('leaves keys of other apps alone', () => {
+    const storage = memoryStorage()
+    storage.setItem('someOtherApp.setting', 'x')
+    migrateOldStorageKeys(storage)
+    expect(storage.getItem('someOtherApp.setting')).toBe('x')
   })
 })

@@ -60,18 +60,23 @@ export type RouteSide = 'from' | 'to'
 // Storage keys and limits
 // ---------------------------------------------------------------------------
 
-const FROM_KEY = 'raskestevei.from'
-const TO_KEY = 'raskestevei.to'
+// Every key starts with this, so the app's data is easy to tell apart.
+const KEY_PREFIX = 'pendel.'
+// The prefix used while the app was called "RaskesteVei". See migrateOldStorageKeys.
+const OLD_KEY_PREFIX = 'raskestevei.'
+
+const FROM_KEY = 'pendel.from'
+const TO_KEY = 'pendel.to'
 // Where the start was saved before the destination could be chosen. Still read,
 // so a start saved by an older version of the app is not lost.
-const OLD_START_KEY = 'raskestevei.startPoint'
-const RECENT_KEY = 'raskestevei.recentStops'
-const TIMELINE_EXPANDED_KEY = 'raskestevei.timelineExpanded'
-const HOME_KEY = 'raskestevei.home'
-const WORK_KEY = 'raskestevei.work'
-const AUTO_DIRECTION_KEY = 'raskestevei.autoDirectionByLocation'
-const LAST_HIDDEN_KEY = 'raskestevei.lastHiddenAt'
-const LAST_MANUAL_CHANGE_KEY = 'raskestevei.lastManualRouteChangeAt'
+const OLD_START_KEY = 'pendel.startPoint'
+const RECENT_KEY = 'pendel.recentStops'
+const TIMELINE_EXPANDED_KEY = 'pendel.timelineExpanded'
+const HOME_KEY = 'pendel.home'
+const WORK_KEY = 'pendel.work'
+const AUTO_DIRECTION_KEY = 'pendel.autoDirectionByLocation'
+const LAST_HIDDEN_KEY = 'pendel.lastHiddenAt'
+const LAST_MANUAL_CHANGE_KEY = 'pendel.lastManualRouteChangeAt'
 
 /** How many recently used stops are kept in storage. */
 const MAX_RECENT_STORED = 5
@@ -182,6 +187,32 @@ export async function placeToLocation(
 // Loading and saving. `storage` defaults to the browser's localStorage;
 // tests pass an in-memory one instead.
 // ---------------------------------------------------------------------------
+
+/**
+ * Moves data saved while the app was called "RaskesteVei" ("raskestevei.from",
+ * ...) to the current keys ("pendel.from", ...), so the rename doesn't lose
+ * anything. Call once, before loading anything. Does nothing if there is no old data.
+ * A value already saved under the new key wins over the old one.
+ */
+export function migrateOldStorageKeys(storage: Storage = localStorage): void {
+  // Collect the keys first: removing items while looping over the storage would shift the indexes.
+  const oldKeys: string[] = []
+  for (let index = 0; index < storage.length; index++) {
+    const key = storage.key(index)
+    if (key !== null && key.startsWith(OLD_KEY_PREFIX)) {
+      oldKeys.push(key)
+    }
+  }
+
+  for (const oldKey of oldKeys) {
+    const newKey = KEY_PREFIX + oldKey.slice(OLD_KEY_PREFIX.length)
+    const value = storage.getItem(oldKey)
+    if (value !== null && storage.getItem(newKey) === null) {
+      storage.setItem(newKey, value)
+    }
+    storage.removeItem(oldKey)
+  }
+}
 
 export function loadRoute(storage: Storage = localStorage): Route {
   const from = parsePlace(storage.getItem(FROM_KEY)) ?? parsePlace(storage.getItem(OLD_START_KEY))

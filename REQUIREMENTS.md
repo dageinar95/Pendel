@@ -1,9 +1,10 @@
-# RaskesteVei: requirements and decisions
+# Pendel: requirements and decisions
 
 Living document for product requirements and decisions. Technical working instructions live in CLAUDE.md.
 
 ## Decisions
 - 2026-12-17: Norway only, with Entur as the only data source.
+- 2026-12-17: The app is named "Pendel" (previously "RaskesteVei").
 - 2026-12-17: Stack: TypeScript + Svelte 5 + Vite, vite-plugin-pwa, Vitest, hosted on GitHub Pages. No backend or database for the MVP.
 - 2026-12-17: Starting point is either a specific stop (train, metro, bus, tram, etc.) or "current location". It is chosen in a search bar at the very top of the screen and saved in `localStorage`. Whether the bar stays there or moves (e.g. into settings) is TBD.
 - 2026-12-17: Destination is chosen the same way (a stop or "current location"), in a "Til" bar under "Fra". Both are saved in `localStorage`. A flip button swaps them. Choosing the place already on the other side swaps the two, so a trip never goes from a place to itself.

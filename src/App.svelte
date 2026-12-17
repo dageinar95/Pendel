@@ -18,6 +18,7 @@
     loadRecentPlaces,
     loadRoute,
     loadSavedPlaces,
+    migrateOldStorageKeys,
     placeLabel,
     placeToLocation,
     saveAutoDirectionByLocation,
@@ -39,7 +40,8 @@
   const REFRESH_EVERY_MS = 60_000 // fetch fresh real-time data once a minute
   const CLOCK_TICK_MS = 15_000 // update "om X min" texts this often
 
-  // Read once, when the app starts.
+  // Read once, when the app starts. First move any data saved under the app's old name.
+  migrateOldStorageKeys()
   const savedRoute = loadRoute()
 
   // $state marks variables the UI depends on: changing them updates the screen.
