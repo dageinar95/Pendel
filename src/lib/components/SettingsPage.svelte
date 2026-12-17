@@ -9,6 +9,7 @@
     type PermissionState,
   } from '../geolocation'
   import type { SavedPlaces, StopChoice } from '../settings'
+  import { iosVersion, tick } from '../haptics'
   import PlacePicker from './PlacePicker.svelte'
 
   /** Which saved place a field edits. */
@@ -40,6 +41,9 @@
   // A message after turning the switch on failed, e.g. permission was declined.
   let switchError = $state<string | null>(null)
   let askingForPosition = $state(false)
+
+  // e.g. "18.1" on an iPhone, null elsewhere. Read once: it doesn't change while the app runs.
+  const deviceIosVersion = iosVersion(navigator.userAgent)
 
   const bothPlacesSet = $derived(savedPlaces.home !== null && savedPlaces.work !== null)
 
@@ -158,6 +162,14 @@
   {#if !bothPlacesSet}
     <p class="hint">Velg stoppested både for hjem og jobb for at retningen skal velges automatisk.</p>
   {/if}
+
+  <h2>Haptikk</h2>
+  <p class="hint">
+    Telefonen skal gi et lite tikk for hver avgang når du blar. På iPhone krever det iOS 18 eller
+    nyere, og at Systemhaptikk er slått på (Innstillinger → Lyder og haptikk).
+    {#if deviceIosVersion}Denne telefonen har iOS {deviceIosVersion}.{/if}
+  </p>
+  <button class="grant" onclick={tick}>Test haptikk</button>
 </section>
 
 <style>

@@ -1,8 +1,9 @@
 <script lang="ts">
   // The departures: the selected one as the main card, the one before it as a
   // row above, and the later ones as rows below. Dragging (or a mouse wheel)
-  // moves the selection one departure at a time, with a haptic tick per step;
-  // a flick moves a few more. Tapping a row selects it.
+  // moves the selection one departure at a time, with a haptic tick per step.
+  // Between steps the list follows the finger only a little, so each step has
+  // to be "pushed" through. A fast flick moves a few more. Tapping a row selects it.
   import { flip } from 'svelte/animate'
   import { onDestroy } from 'svelte'
   import type { Trip } from '../entur'
@@ -15,6 +16,7 @@
     flickDelays,
     flickSteps,
     releaseSpeed,
+    resistanceOffset,
     WHEEL_STEP_PIXELS,
     type PointerSample,
   } from '../stepGesture'
@@ -75,6 +77,12 @@
   // click on whatever is under it. This flag swallows that one click.
   let swallowNextClick = false
 
+  // On screen, so $state: how far the list is pulled along by the finger
+  // between steps (pixels), and whether a drag is going on right now (then the
+  // list follows the finger directly; otherwise it eases back into place).
+  let pullOffset = $state(0)
+  let followingFinger = $state(false)
+
   function onPointerDown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) {
       return // only the main mouse button
@@ -93,6 +101,7 @@
     const totalDy = event.clientY - dragStartY
     if (!dragging && Math.abs(totalDy) >= DRAG_THRESHOLD_PIXELS) {
       dragging = true
+      followingFinger = true
       // Keep getting move events even when the finger leaves this element.
       ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
     }
@@ -107,6 +116,7 @@
       moveBy(direction)
       stepsTaken += direction
     }
+    pullOffset = resistanceOffset(totalDy, stepsTaken)
   }
 
   function onPointerUp() {
@@ -116,6 +126,8 @@
     }
     dragStartY = null
     dragging = false
+    followingFinger = false
+    pullOffset = 0 // ease back into place (see the transition in the styles)
   }
 
   function onClickCapture(event: MouseEvent) {
@@ -182,6 +194,8 @@
 >
   <!-- (item.key) tells Svelte which entry is which as the selection moves, and
        animate:flip slides each entry smoothly to its new place. -->
+  <!-- style:transform sets one CSS property from code: here the pull while dragging. -->
+  <div class="track" class:easing={!followingFinger} style:transform="translateY({pullOffset}px)">
   {#each shown as item (item.key)}
     <div class="entry" role="listitem" animate:flip={{ duration: 180 }}>
       {#if item.index === selectedIndex}
@@ -194,13 +208,11 @@
       {/if}
     </div>
   {/each}
+  </div>
 </div>
 
 <style>
   .departures {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
     /* Fill the rest of the screen; rows that don't fit are cut off at the bottom. */
     flex: 1;
     min-height: 0;
@@ -208,6 +220,17 @@
     touch-action: none; /* our own drag handling instead of page scrolling */
     user-select: none; /* dragging should not select text */
     -webkit-user-select: none;
+  }
+
+  .track {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  /* When the finger is lifted, slide back into place instead of jumping. */
+  .track.easing {
+    transition: transform 0.15s ease-out;
   }
 
   h2 {

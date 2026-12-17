@@ -7,6 +7,8 @@ import {
   flickSteps,
   MAX_FLICK_STEPS,
   releaseSpeed,
+  RESISTANCE,
+  resistanceOffset,
   STEP_PIXELS,
 } from '../src/lib/stepGesture'
 
@@ -26,15 +28,31 @@ describe('dragSteps', () => {
   })
 })
 
+describe('resistanceOffset', () => {
+  it('follows only part of the finger movement before the first step', () => {
+    expect(resistanceOffset(-40, 0)).toBe(-40 * RESISTANCE)
+  })
+
+  it('starts again from zero after each step', () => {
+    // Dragged up one whole step plus 20 px: only the 20 px pull the list.
+    expect(resistanceOffset(-(STEP_PIXELS + 20), 1)).toBe(-20 * RESISTANCE)
+  })
+
+  it('works the same way downwards', () => {
+    expect(resistanceOffset(STEP_PIXELS + 20, -1)).toBe(20 * RESISTANCE)
+  })
+})
+
 describe('flickSteps', () => {
-  it('ignores a slow release', () => {
+  it('ignores an ordinary release, so only a deliberate swipe flicks', () => {
     expect(flickSteps(-0.2)).toBe(0)
+    expect(flickSteps(-0.9)).toBe(0)
   })
 
   it('moves further for a faster flick, in the direction of the finger', () => {
-    expect(flickSteps(-1)).toBe(3) // finger up: later
-    expect(flickSteps(-2)).toBe(6)
-    expect(flickSteps(2)).toBe(-6) // finger down: earlier
+    expect(flickSteps(-1)).toBe(1) // finger up: later
+    expect(flickSteps(-2)).toBe(2)
+    expect(flickSteps(2)).toBe(-2) // finger down: earlier
   })
 
   it(`never moves more than ${MAX_FLICK_STEPS} steps`, () => {
