@@ -3,22 +3,18 @@
   // row above, and the later ones as rows below. Dragging (or a mouse wheel)
   // moves the selection one departure at a time, with a haptic tick per step.
   // Between steps the list follows the finger only a little, so each step has
-  // to be "pushed" through. A fast flick moves a few more. Tapping a row selects it.
-  import { onDestroy } from 'svelte'
+  // to be "pushed" through. Letting go never adds steps. Tapping a row selects it.
   import type { Trip } from '../entur'
   import { tripKey } from '../departures'
   import { tick } from '../haptics'
   import { SCROLL_MS, scrollStep } from '../scrollAnimation'
   import {
+    anchorAfterStep,
     clampIndex,
     DRAG_THRESHOLD_PIXELS,
-    dragSteps,
-    flickDelays,
-    flickSteps,
-    releaseSpeed,
     resistanceOffset,
+    stepFromAnchor,
     WHEEL_STEP_PIXELS,
-    type PointerSample,
   } from '../stepGesture'
   import TripCard from './TripCard.svelte'
   import TripRow from './TripRow.svelte'
@@ -64,7 +60,6 @@
   }
 
   function selectRow(index: number) {
-    stopFlick()
     goTo(index)
   }
 
@@ -82,63 +77,56 @@
 
   let dragStartY: number | null = null // null while no finger is down
   let dragging = false // true once the finger has moved far enough to be a drag
-  let stepsTaken = 0 // steps already applied in this drag
-  let samples: PointerSample[] = []
+  let anchorY = 0 // where the last step happened (or the drag started); see stepGesture.ts
   // A drag ends with the finger lifted, which the browser also reports as a
   // click on whatever is under it. This flag swallows that one click.
   let swallowNextClick = false
 
   // On screen, so $state: how far the list is pulled along by the finger
-  // between steps (pixels), and whether a drag is going on right now (then the
-  // list follows the finger directly; otherwise it eases back into place).
+  // between steps (pixels). It always eases to a new value (see .track in the
+  // styles), so it never jumps, not even when a step resets it.
   let pullOffset = $state(0)
-  let followingFinger = $state(false)
 
   function onPointerDown(event: PointerEvent) {
     if (event.pointerType === 'mouse' && event.button !== 0) {
       return // only the main mouse button
     }
-    stopFlick()
     dragStartY = event.clientY
+    anchorY = event.clientY
     dragging = false
-    stepsTaken = 0
-    samples = [{ y: event.clientY, time: event.timeStamp }]
   }
 
   function onPointerMove(event: PointerEvent) {
     if (dragStartY === null) {
       return
     }
-    const totalDy = event.clientY - dragStartY
-    if (!dragging && Math.abs(totalDy) >= DRAG_THRESHOLD_PIXELS) {
+    if (!dragging && Math.abs(event.clientY - dragStartY) >= DRAG_THRESHOLD_PIXELS) {
       dragging = true
-      followingFinger = true
       // Keep getting move events even when the finger leaves this element.
       ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
     }
     if (!dragging) {
       return
     }
-    samples.push({ y: event.clientY, time: event.timeStamp })
-    // One step at a time, so a fast drag still ticks once per departure passed.
-    const steps = dragSteps(totalDy)
-    while (stepsTaken !== steps) {
-      const direction = Math.sign(steps - stepsTaken)
+    // One step at a time, so a fast drag still steps through every departure.
+    let direction = stepFromAnchor(event.clientY - anchorY)
+    while (direction !== 0) {
+      anchorY = anchorAfterStep(anchorY, direction)
+      // Reset the pull before the step, so both land in the same screen update.
+      pullOffset = resistanceOffset(event.clientY - anchorY)
       moveBy(direction)
-      stepsTaken += direction
+      direction = stepFromAnchor(event.clientY - anchorY)
     }
-    pullOffset = resistanceOffset(totalDy, stepsTaken)
+    pullOffset = resistanceOffset(event.clientY - anchorY)
   }
 
   function onPointerUp() {
     if (dragging) {
       swallowNextClick = true
-      startFlick(flickSteps(releaseSpeed(samples)))
     }
     dragStartY = null
     dragging = false
-    followingFinger = false
-    pullOffset = 0 // ease back into place (see the transition in the styles)
+    pullOffset = 0 // ease back into place
   }
 
   function onClickCapture(event: MouseEvent) {
@@ -148,34 +136,6 @@
       event.preventDefault()
     }
   }
-
-  // --- Flicking ---------------------------------------------------------------
-
-  let flickTimer: ReturnType<typeof setTimeout> | undefined
-
-  /** Moves `steps` more departures, one at a time with growing pauses, so it slows down. */
-  function startFlick(steps: number) {
-    const direction = Math.sign(steps) // +1, -1 or 0
-    const delays = flickDelays(steps)
-    let next = 0
-    function step() {
-      if (next >= delays.length) {
-        return
-      }
-      flickTimer = setTimeout(() => {
-        moveBy(direction)
-        next += 1
-        step()
-      }, delays[next])
-    }
-    step()
-  }
-
-  function stopFlick() {
-    clearTimeout(flickTimer)
-  }
-
-  onDestroy(stopFlick)
 
   // --- Mouse wheel and trackpad (desktop) -------------------------------------
 
@@ -206,7 +166,6 @@
   <!-- style:transform sets one CSS property from code: here the pull while dragging. -->
   <div
     class="track"
-    class:easing={!followingFinger}
     class:has-hidden-row={hasHiddenRow}
     style:transform="translateY({pullOffset}px)"
   >
@@ -242,6 +201,8 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    /* The pull always eases to its new value (never jumps), while dragging too. */
+    transition: transform 0.15s ease-out;
   }
 
   /* Pull the list up by exactly one row plus the gap, so the first row sits just
@@ -249,11 +210,6 @@
      height is fixed in TripRow.svelte (4.5rem) for this to line up. */
   .track.has-hidden-row {
     margin-top: -5rem; /* 4.5rem row + 0.5rem gap */
-  }
-
-  /* When the finger is lifted, slide back into place instead of jumping. */
-  .track.easing {
-    transition: transform 0.15s ease-out;
   }
 
   h2 {

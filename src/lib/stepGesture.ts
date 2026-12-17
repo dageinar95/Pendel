@@ -1,100 +1,53 @@
 // The numbers behind scrolling through departures one step at a time.
-// Dragging moves one departure per STEP_PIXELS of finger movement. Until a
-// step is reached, the list only follows the finger a little (it "resists"),
-// then snaps to the next departure with a tick. A fast flick adds a few more
-// steps, slowing down. Tune the constants here to make scrolling faster or slower.
+//
+// A step happens when the finger has moved STEP_PIXELS from where the last
+// step happened (the "anchor"), in either direction. Measuring from the last
+// step, not from where the drag started, means a small wobble right after a
+// step can't undo it: going back takes a full step the other way. Until a step
+// is reached, the list follows the finger only a little (it "resists").
+// Letting go never adds steps (no flick), so you always get exactly the steps
+// you dragged. Tune the constants here to make scrolling faster or slower.
 
-/** Finger movement (in CSS pixels) that moves the selection one departure. About 2 cm on an iPhone. */
-export const STEP_PIXELS = 115
-/** How much of the finger's movement the list follows between steps: 0.25 = a quarter, so it feels held back. */
-export const RESISTANCE = 0.25
+/** Finger movement (in CSS pixels) that moves the selection one departure. About 2.5 cm on an iPhone. */
+export const STEP_PIXELS = 140
+/** How much of the finger's movement the list follows between steps: 0.15 = at most ~20 px, so it feels held back. */
+export const RESISTANCE = 0.15
 /** Movement before a touch counts as a drag rather than a tap. */
 export const DRAG_THRESHOLD_PIXELS = 8
-/** Slowest release speed (pixels per millisecond) that counts as a flick: only a deliberate swipe. */
-export const MIN_FLICK_SPEED = 1
-/** Extra steps per unit of release speed: a fast flick of ~2 px/ms gives 2 steps. */
-export const FLICK_STEPS_PER_SPEED = 1
-/** A flick never moves more than this many extra steps, so you can't skip half the list by accident. */
-export const MAX_FLICK_STEPS = 3
-/** Pause before the first extra step of a flick, in milliseconds. */
-export const FLICK_FIRST_DELAY_MS = 90
-/** Each pause is this much longer than the one before, so the flick slows down. */
-export const FLICK_SLOWDOWN = 1.4
 /** Mouse wheel / trackpad scrolling (desktop): this much scroll moves one step. */
 export const WHEEL_STEP_PIXELS = 80
 
 /**
- * How many departures a drag has moved so far. Moving the finger up (negative
- * dy, like scrolling a list down) gives a positive number: later departures.
- * Math.trunc drops the part of a step not yet completed, towards zero.
+ * Whether the finger has gone far enough from the anchor for a step, and which
+ * way: +1 = a later departure (finger moved up, like scrolling a list down),
+ * -1 = an earlier one (finger moved down), 0 = not yet.
+ * `dyFromAnchor` is the finger's position minus the anchor's (negative = above it).
  */
-export function dragSteps(totalDy: number): number {
-  const steps = Math.trunc(-totalDy / STEP_PIXELS)
-  // JavaScript has a "negative zero" (-0), e.g. Math.trunc(-0.5). Return a plain 0 instead.
-  return steps === 0 ? 0 : steps
+export function stepFromAnchor(dyFromAnchor: number): number {
+  if (dyFromAnchor <= -STEP_PIXELS) {
+    return 1
+  }
+  if (dyFromAnchor >= STEP_PIXELS) {
+    return -1
+  }
+  return 0
 }
 
 /**
- * How far (CSS pixels) to shift the list while dragging between two steps, so
- * it follows the finger a little and feels held back. `totalDy` is the whole
- * drag so far, `stepsTaken` the steps already made. Starts again from 0 after
- * each step, when the list snaps to the next departure.
+ * Where the anchor moves after a step in `direction` (+1 or -1): exactly one
+ * step towards the finger. (Not all the way to the finger: during a fast drag
+ * the rest counts towards the next step.)
  */
-export function resistanceOffset(totalDy: number, stepsTaken: number): number {
-  // The part of the drag not yet used by a step: between -STEP_PIXELS and STEP_PIXELS.
-  // (Moving up is negative dy and positive steps, hence the plus.)
-  const leftover = totalDy + stepsTaken * STEP_PIXELS
-  return leftover * RESISTANCE
+export function anchorAfterStep(anchorY: number, direction: number): number {
+  return anchorY - direction * STEP_PIXELS
 }
 
 /**
- * How many extra steps a flick moves, from the finger's speed when released
- * (pixels per millisecond, negative = moving up). Positive means later departures.
+ * How far (CSS pixels) to shift the list while dragging between steps, so it
+ * follows the finger a little and feels held back.
  */
-export function flickSteps(releaseSpeed: number): number {
-  const speed = Math.abs(releaseSpeed)
-  if (speed < MIN_FLICK_SPEED) {
-    return 0
-  }
-  const steps = Math.min(Math.round(speed * FLICK_STEPS_PER_SPEED), MAX_FLICK_STEPS)
-  // Finger moving up (negative speed) means later departures (positive steps).
-  return releaseSpeed < 0 ? steps : -steps
-}
-
-/** The pauses (milliseconds) before each extra step of a flick, getting longer. */
-export function flickDelays(stepCount: number): number[] {
-  const delays: number[] = []
-  let delay = FLICK_FIRST_DELAY_MS
-  for (let step = 0; step < Math.abs(stepCount); step++) {
-    delays.push(Math.round(delay))
-    delay = delay * FLICK_SLOWDOWN
-  }
-  return delays
-}
-
-/** A position on the finger's path, used to measure its speed. */
-export interface PointerSample {
-  y: number
-  /** Milliseconds, e.g. from event.timeStamp. */
-  time: number
-}
-
-/** How far back samples count when measuring the release speed. */
-const SPEED_SAMPLE_MS = 100
-
-/**
- * The finger's speed (pixels per millisecond) over its last ~100 ms, from
- * samples oldest first. 0 when there is too little to measure.
- */
-export function releaseSpeed(samples: PointerSample[]): number {
-  if (samples.length < 2) {
-    return 0
-  }
-  const last = samples[samples.length - 1]
-  // The oldest sample that is still within the time span.
-  const first = samples.find((sample) => last.time - sample.time <= SPEED_SAMPLE_MS) ?? last
-  const elapsed = last.time - first.time
-  return elapsed > 0 ? (last.y - first.y) / elapsed : 0
+export function resistanceOffset(dyFromAnchor: number): number {
+  return dyFromAnchor * RESISTANCE
 }
 
 /** Keeps an index within a list of `count` items (0 when the list is empty). */
