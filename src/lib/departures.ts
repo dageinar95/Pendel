@@ -2,7 +2,7 @@
 // main card, and more are loaded an hour at a time as the user scrolls towards
 // the end. Kept out of the components so it can be unit-tested.
 import type { Trip } from './entur'
-import { boardingTime, rideLegs, sortByArrival } from './trips'
+import { boardingTime, rideLegs, sortByDeparture } from './trips'
 
 /** Each page loads the departures within this many minutes. */
 export const PAGE_MINUTES = 60
@@ -28,7 +28,7 @@ export function tripKey(trip: Trip): string {
 /**
  * Adds newly loaded trips to the list. A trip that is in both (same tripKey) is
  * taken from `incoming`, which has the newer real-time data. The result is
- * sorted so the earliest arrival comes first, like the rest of the app.
+ * sorted so the earliest departure comes first, like the rest of the app.
  */
 export function mergeTrips(existing: Trip[], incoming: Trip[]): Trip[] {
   const byKey = new Map<string, Trip>()
@@ -38,7 +38,7 @@ export function mergeTrips(existing: Trip[], incoming: Trip[]): Trip[] {
   for (const trip of incoming) {
     byKey.set(tripKey(trip), trip) // replaces an older copy of the same trip
   }
-  return sortByArrival([...byKey.values()])
+  return sortByDeparture([...byKey.values()])
 }
 
 /**

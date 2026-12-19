@@ -43,7 +43,7 @@
     type SavedPlaces,
     type StopChoice,
   } from './lib/settings'
-  import { sortByArrival, upcomingTrips } from './lib/trips'
+  import { sortByDeparture, upcomingTrips } from './lib/trips'
 
   const REFRESH_EVERY_MS = 60_000 // fetch fresh real-time data once a minute
   const CLOCK_TICK_MS = 15_000 // update "om X min" texts this often
@@ -68,8 +68,8 @@
   // The departure shown as the main card, by tripKey. Null means the first one.
   let selectedKey = $state<string | null>(null)
 
-  // Trips not yet departed, best (earliest arrival) first. Recomputed when trips or now change.
-  const visibleTrips = $derived(sortByArrival(upcomingTrips(trips, now)))
+  // Trips not yet departed, earliest departure first. Recomputed when trips or now change.
+  const visibleTrips = $derived(sortByDeparture(upcomingTrips(trips, now)))
   const selectedIndex = $derived(selectedIndexFor(visibleTrips, selectedKey))
   // `?.` gives undefined instead of failing when the side is null; `?? ''` turns that into ''.
   const fromName = $derived(route.from?.name ?? '')

@@ -1,14 +1,22 @@
-// Logic for presenting trips: which one is "fastest", transfers, mode names.
+// Logic for presenting trips: their order, transfers, mode names.
 // Kept out of the components so it can be unit-tested.
 import type { Leg, StopSearchResult, Trip } from './entur'
 
 /**
- * Sorts trips so the one that gets you there first comes first.
+ * Sorts trips by when the first vehicle leaves (see boardingTime), with real-time
+ * delays. Trips leaving at the same time are ordered by arrival, earliest first.
  * Returns a new array; the input is left untouched.
  */
-export function sortByArrival(trips: Trip[]): Trip[] {
+export function sortByDeparture(trips: Trip[]): Trip[] {
   // [...trips] copies the array, because sort() changes the array it is called on.
-  return [...trips].sort((a, b) => a.expectedArrival.getTime() - b.expectedArrival.getTime())
+  // The compare function returns a negative number when a comes before b.
+  return [...trips].sort((a, b) => {
+    const byDeparture = boardingTime(a).getTime() - boardingTime(b).getTime()
+    if (byDeparture !== 0) {
+      return byDeparture
+    }
+    return a.expectedArrival.getTime() - b.expectedArrival.getTime()
+  })
 }
 
 /** Leaves out trips whose first vehicle has already left (see boardingTime). */

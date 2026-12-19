@@ -60,7 +60,7 @@ describe('tripKey', () => {
 })
 
 describe('mergeTrips', () => {
-  it('adds a new page after the trips already loaded, earliest arrival first', () => {
+  it('adds a new page after the trips already loaded, earliest departure first', () => {
     const merged = mergeTrips([train('12:06'), train('12:16')], [train('13:06'), train('12:56')])
     expect(merged.map((trip) => trip.aimedDeparture)).toEqual([utc('12:06'), utc('12:16'), utc('12:56'), utc('13:06')])
   })

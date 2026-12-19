@@ -7,7 +7,7 @@ import {
   describeStop,
   modeLabel,
   rideLegs,
-  sortByArrival,
+  sortByDeparture,
   transferCount,
   upcomingTrips,
 } from '../src/lib/trips'
@@ -58,17 +58,33 @@ function trip(departs: string, arrives: string, legs?: Leg[]): Trip {
   }
 }
 
-describe('sortByArrival', () => {
-  it('puts the earliest arrival first, even if it leaves later', () => {
+describe('sortByDeparture', () => {
+  it('puts the earliest departure first, even if it arrives later', () => {
     const slowEarly = trip('12:00', '12:50')
     const fastLater = trip('12:10', '12:40')
-    expect(sortByArrival([slowEarly, fastLater])).toEqual([fastLater, slowEarly])
+    expect(sortByDeparture([fastLater, slowEarly])).toEqual([slowEarly, fastLater])
+  })
+
+  it('goes by the first vehicle, not a walk before it', () => {
+    // Starts walking at 12:00, but the bus only leaves at 12:15.
+    const walkFirst = trip('12:00', '12:40', [
+      leg({ mode: 'foot', expectedDeparture: utc('12:00') }),
+      leg({ mode: 'bus', expectedDeparture: utc('12:15') }),
+    ])
+    const trainAt1210 = trip('12:10', '12:45')
+    expect(sortByDeparture([walkFirst, trainAt1210])).toEqual([trainAt1210, walkFirst])
+  })
+
+  it('puts the earlier arrival first when two leave at the same time', () => {
+    const slow = trip('12:00', '12:50')
+    const fast = trip('12:00', '12:40')
+    expect(sortByDeparture([slow, fast])).toEqual([fast, slow])
   })
 
   it('does not change the input array', () => {
-    const trips = [trip('12:00', '12:50'), trip('12:10', '12:40')]
+    const trips = [trip('12:10', '12:40'), trip('12:00', '12:50')]
     const copy = [...trips]
-    sortByArrival(trips)
+    sortByDeparture(trips)
     expect(trips).toEqual(copy)
   })
 })
