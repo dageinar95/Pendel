@@ -4,7 +4,13 @@
   import RouteBar from './lib/components/RouteBar.svelte'
   import SettingsButton from './lib/components/SettingsButton.svelte'
   import SettingsPage from './lib/components/SettingsPage.svelte'
-  import { chooseDirection, directionNote, sameRoute, shouldChooseDirection } from './lib/autoDirection'
+  import {
+    chooseDirection,
+    directionNote,
+    sameRoute,
+    shouldChooseDirection,
+    type DirectionChoice,
+  } from './lib/autoDirection'
   import {
     addMinutes,
     applyRefresh,
@@ -224,30 +230,52 @@
   }
 
   /**
-   * On opening the app (or returning to it after a break): picks home -> work or
-   * work -> home, if the rules in autoDirection.ts say it's a good moment. Uses the
-   * position only if the user turned that on and permission is already granted,
-   * so it never shows a prompt; otherwise it goes by the clock.
+   * Step 1 on opening the app (or returning after a break): picks home -> work or
+   * work -> home by the clock, at once, if the rules in autoDirection.ts say it's
+   * a good moment. Returns whether it is due, i.e. whether step 2 should run.
    */
-  async function chooseDirectionIfDue() {
+  function chooseDirectionByClockIfDue(): boolean {
     if (!isDirectionChoiceDue()) {
+      return false
+    }
+    applyAutoChoice(chooseDirection(savedPlaces, new Date(), null))
+    return true
+  }
+
+  /**
+   * Step 2, in the background: once the position is ready, corrects the clock's
+   * choice if the user is near home or work. Uses the position only if the user
+   * turned that on and permission is already granted, so it never shows a prompt.
+   */
+  async function refineDirectionByLocation() {
+    if (!autoDirectionByLocation) {
       return
     }
-    const position = autoDirectionByLocation ? await getPositionIfAllowed() : null
+    const position = await getPositionIfAllowed()
     // Finding the position can take seconds. Check again, so a route the user
     // chose by hand meanwhile is not overwritten.
-    if (!isDirectionChoiceDue()) {
+    if (position === null || !isDirectionChoiceDue()) {
       return
     }
-    const choice = chooseDirection(savedPlaces, new Date(), position)
+    if (applyAutoChoice(chooseDirection(savedPlaces, new Date(), position))) {
+      loadTrips() // the route changed: load trips for the new one
+    }
+  }
+
+  /**
+   * Switches to an automatically chosen route and explains why. Returns false
+   * (and changes nothing) when there is no choice or the route is already right.
+   */
+  function applyAutoChoice(choice: DirectionChoice | null): boolean {
     if (choice === null || sameRoute(choice.route, route)) {
-      return // nothing to change (already the right way)
+      return false
     }
     autoNote = directionNote(choice.reason)
     route = choice.route
     saveRoute(route)
     resetDepartures()
     loading = true
+    return true
   }
 
   /** Whether the rules in autoDirection.ts allow choosing the direction right now. */
@@ -271,8 +299,8 @@
   }
 
   /** Runs when the app opens, and each time it comes back on screen. */
-  async function onAppShown() {
-    await chooseDirectionIfDue()
+  function onAppShown() {
+    const directionDue = chooseDirectionByClockIfDue()
     // After a long break, go back to the first departure: that's what you want on
     // opening. After a short one, keep the departure the user was looking at.
     // (If it has departed meanwhile, selectedIndexFor falls back to the first.)
@@ -280,6 +308,9 @@
       selectedKey = null
     }
     loadTrips()
+    if (directionDue) {
+      refineDirectionByLocation() // not awaited: runs while the trips load
+    }
   }
 
   function onSavedPlaceChange(key: 'home' | 'work', place: StopChoice | null) {
