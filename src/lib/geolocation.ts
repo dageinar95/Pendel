@@ -34,12 +34,17 @@ export function positionErrorMessage(code: number): string {
   }
 }
 
+/** How long to wait for a position by default (e.g. after tapping a button in settings). */
+const DEFAULT_TIMEOUT_MS = 10_000
+/** How long to wait when choosing the direction on opening: the trips refresh only after this. */
+const ON_OPEN_TIMEOUT_MS = 5_000
+
 /**
- * Asks the browser for the current position.
+ * Asks the browser for the current position, giving up after `timeoutMs`.
  * The browser API uses callbacks; wrapping it in a Promise lets callers use `await`,
  * much like completing a CompletableFuture from a callback in Java.
  */
-export function getCurrentPosition(): Promise<Coordinates> {
+export function getCurrentPosition(timeoutMs = DEFAULT_TIMEOUT_MS): Promise<Coordinates> {
   return new Promise((resolve, reject) => {
     if (!('geolocation' in navigator)) {
       reject(new GeolocationError('Denne nettleseren kan ikke finne posisjonen din.'))
@@ -50,7 +55,7 @@ export function getCurrentPosition(): Promise<Coordinates> {
         resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude }),
       (error) => reject(new GeolocationError(positionErrorMessage(error.code))),
       {
-        timeout: 10_000, // give up after 10 seconds
+        timeout: timeoutMs,
         maximumAge: 60_000, // a position up to a minute old is fine (faster, saves battery)
       },
     )
@@ -81,14 +86,14 @@ export async function getPermissionState(): Promise<PermissionState> {
 /**
  * The current position, but only if permission is already granted; otherwise
  * null. Never shows a prompt, so it is safe to call on every app open.
- * Also null if finding the position fails.
+ * Also null if finding the position fails or takes longer than ON_OPEN_TIMEOUT_MS.
  */
 export async function getPositionIfAllowed(): Promise<Coordinates | null> {
   if ((await getPermissionState()) !== 'granted') {
     return null
   }
   try {
-    return await getCurrentPosition()
+    return await getCurrentPosition(ON_OPEN_TIMEOUT_MS)
   } catch {
     return null
   }

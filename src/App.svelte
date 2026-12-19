@@ -230,26 +230,35 @@
    * so it never shows a prompt; otherwise it goes by the clock.
    */
   async function chooseDirectionIfDue() {
-    const due = shouldChooseDirection({
-      now: new Date(),
-      lastHiddenAt: loadLastHiddenAt(),
-      lastManualChangeAt: loadLastManualChangeAt(),
-      route,
-      savedPlaces,
-    })
-    if (!due) {
+    if (!isDirectionChoiceDue()) {
       return
     }
     const position = autoDirectionByLocation ? await getPositionIfAllowed() : null
+    // Finding the position can take seconds. Check again, so a route the user
+    // chose by hand meanwhile is not overwritten.
+    if (!isDirectionChoiceDue()) {
+      return
+    }
     const choice = chooseDirection(savedPlaces, new Date(), position)
     if (choice === null || sameRoute(choice.route, route)) {
-      return // nothing to change (e.g. far from both, or already the right way)
+      return // nothing to change (already the right way)
     }
     autoNote = directionNote(choice.reason)
     route = choice.route
     saveRoute(route)
     resetDepartures()
     loading = true
+  }
+
+  /** Whether the rules in autoDirection.ts allow choosing the direction right now. */
+  function isDirectionChoiceDue(): boolean {
+    return shouldChooseDirection({
+      now: new Date(),
+      lastHiddenAt: loadLastHiddenAt(),
+      lastManualChangeAt: loadLastManualChangeAt(),
+      route,
+      savedPlaces,
+    })
   }
 
   function openSettings() {

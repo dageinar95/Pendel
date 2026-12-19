@@ -9,7 +9,7 @@ export const NEAR_DISTANCE_METERS = 2000
 /** Only choose again after the app has been away at least this long. */
 export const MIN_BREAK_MS = 30 * 60_000
 /** Leave the route alone for this long after the user changed it by hand. */
-export const MANUAL_CHANGE_HOLD_MS = 60 * 60_000 // 1 hour
+export const MANUAL_CHANGE_HOLD_MS = 30 * 60_000 // 30 minutes
 /** Without a position: before this hour go home -> work, from it work -> home. */
 export const SWITCH_HOUR = 12
 
@@ -56,10 +56,14 @@ export function shouldChooseDirection(check: AutoDirectionCheck): boolean {
 }
 
 /**
- * Chooses the direction. With a position: from the nearest of home/work (if
- * within NEAR_DISTANCE_METERS) to the other; null (change nothing) when far
- * from both. Without a position: by the clock, home -> work before SWITCH_HOUR.
- * Also null when home or work is not set.
+ * Chooses the direction:
+ * 1. With a position: from whichever of home/work is within NEAR_DISTANCE_METERS
+ *    (the nearer one if both) to the other.
+ * 2. Otherwise by the clock: home -> work before SWITCH_HOUR, work -> home from it.
+ *    The clock also decides when the position is far from both, or when home or
+ *    work has no coordinates (saved by an older version), so a distance can't
+ *    be measured.
+ * Null only when home or work is not set.
  */
 export function chooseDirection(
   savedPlaces: SavedPlaces,
@@ -73,26 +77,24 @@ export function chooseDirection(
   const homeToWork: Route = { from: home, to: work }
   const workToHome: Route = { from: work, to: home }
 
-  if (position === null) {
-    // getHours() is the hour on the phone's own clock (local time).
-    if (now.getHours() < SWITCH_HOUR) {
-      return { route: homeToWork, reason: 'morning' }
+  if (position !== null) {
+    const toHome = distanceTo(position, home)
+    const toWork = distanceTo(position, work)
+    // Use the position only when both distances are known and one is near.
+    if (toHome !== null && toWork !== null && Math.min(toHome, toWork) <= NEAR_DISTANCE_METERS) {
+      // If near both (they are close together), the nearer one wins.
+      if (toHome <= toWork) {
+        return { route: homeToWork, reason: 'nearHome' }
+      }
+      return { route: workToHome, reason: 'nearWork' }
     }
-    return { route: workToHome, reason: 'afternoon' }
   }
 
-  // A place without coordinates counts as infinitely far away, so it is never "near".
-  const toHome = distanceTo(position, home) ?? Infinity
-  const toWork = distanceTo(position, work) ?? Infinity
-
-  if (toHome > NEAR_DISTANCE_METERS && toWork > NEAR_DISTANCE_METERS) {
-    return null // far from both: leave Fra/Til as they are
+  // Fallback: the clock. getHours() is the hour on the phone's own clock (local time).
+  if (now.getHours() < SWITCH_HOUR) {
+    return { route: homeToWork, reason: 'morning' }
   }
-  // Near at least one. If near both (they are close together), the nearer one wins.
-  if (toHome <= toWork) {
-    return { route: homeToWork, reason: 'nearHome' }
-  }
-  return { route: workToHome, reason: 'nearWork' }
+  return { route: workToHome, reason: 'afternoon' }
 }
 
 /** Short Norwegian note explaining an automatic choice. */

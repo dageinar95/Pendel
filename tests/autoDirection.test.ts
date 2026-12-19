@@ -67,8 +67,9 @@ describe('chooseDirection with a position', () => {
     expect(choice).toEqual({ route: { from: WORK, to: HOME }, reason: 'nearWork' })
   })
 
-  it('changes nothing when more than 2 km from both', () => {
-    expect(chooseDirection(SAVED, at(8), northOf(HOME_POSITION, 2500))).toBeNull()
+  it('falls back to the clock when more than 2 km from both', () => {
+    expect(chooseDirection(SAVED, at(8), northOf(HOME_POSITION, 2500))?.reason).toBe('morning')
+    expect(chooseDirection(SAVED, at(17), northOf(HOME_POSITION, 2500))?.reason).toBe('afternoon')
   })
 
   it('picks the nearer one when near both', () => {
@@ -77,9 +78,11 @@ describe('chooseDirection with a position', () => {
     expect(chooseDirection(closeTogether, at(8), nearerWork)?.reason).toBe('nearWork')
   })
 
-  it('ignores a saved stop without coordinates', () => {
+  it('falls back to the clock when a saved stop has no coordinates', () => {
     const oldWork: StopChoice = { kind: 'stop', stopPlaceId: WORK.stopPlaceId, name: WORK.name }
-    expect(chooseDirection({ home: HOME, work: oldWork }, at(8), northOf(WORK_POSITION, 100))).toBeNull()
+    // Standing at home in the evening: the clock says work -> home, since distances can't be compared.
+    const choice = chooseDirection({ home: HOME, work: oldWork }, at(17), northOf(HOME_POSITION, 100))
+    expect(choice).toEqual({ route: { from: oldWork, to: HOME }, reason: 'afternoon' })
   })
 })
 
@@ -136,7 +139,7 @@ describe('shouldChooseDirection', () => {
     expect(shouldChooseDirection(check({ lastHiddenAt: null }))).toBe(true)
   })
 
-  it('leaves the route alone for 1 hour after a manual change', () => {
+  it('leaves the route alone for 30 minutes after a manual change', () => {
     const recently = new Date(now.getTime() - (MANUAL_CHANGE_HOLD_MS - 60_000))
     expect(shouldChooseDirection(check({ lastManualChangeAt: recently }))).toBe(false)
     const longAgo = new Date(now.getTime() - MANUAL_CHANGE_HOLD_MS)
