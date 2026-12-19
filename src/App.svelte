@@ -14,6 +14,7 @@
     refreshWindowMinutes,
     selectedIndexFor,
     shouldLoadMore,
+    shouldResetSelection,
     tripKey,
     TRIPS_PER_PAGE,
   } from './lib/departures'
@@ -263,7 +264,12 @@
   /** Runs when the app opens, and each time it comes back on screen. */
   async function onAppShown() {
     await chooseDirectionIfDue()
-    selectedKey = null // back to the first departure: what you want to see on opening
+    // After a long break, go back to the first departure: that's what you want on
+    // opening. After a short one, keep the departure the user was looking at.
+    // (If it has departed meanwhile, selectedIndexFor falls back to the first.)
+    if (shouldResetSelection(new Date(), loadLastHiddenAt())) {
+      selectedKey = null
+    }
     loadTrips()
   }
 

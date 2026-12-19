@@ -1,6 +1,7 @@
 // Rules for the scrollable list of departures: one is selected and shown as the
 // main card, and more are loaded an hour at a time as the user scrolls towards
 // the end. Kept out of the components so it can be unit-tested.
+import { MIN_BREAK_MS } from './autoDirection'
 import type { Trip } from './entur'
 import { boardingTime, rideLegs, sortByDeparture } from './trips'
 
@@ -64,6 +65,19 @@ export function selectedIndexFor(trips: Trip[], selectedKey: string | null): num
   }
   const index = trips.findIndex((trip) => tripKey(trip) === selectedKey)
   return index === -1 ? 0 : index
+}
+
+/**
+ * Whether returning to the app should go back to the first departure: yes after
+ * a break of at least MIN_BREAK_MS (the same break that may change direction),
+ * or when we don't know when the app was put away. After a short break the
+ * user keeps their place in the list.
+ */
+export function shouldResetSelection(now: Date, lastHiddenAt: Date | null): boolean {
+  if (lastHiddenAt === null) {
+    return true
+  }
+  return now.getTime() - lastHiddenAt.getTime() >= MIN_BREAK_MS
 }
 
 /** True when the user is close enough to the end of the list that the next page should load. */

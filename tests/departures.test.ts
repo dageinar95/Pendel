@@ -9,6 +9,7 @@ import {
   refreshWindowMinutes,
   selectedIndexFor,
   shouldLoadMore,
+  shouldResetSelection,
   tripKey,
 } from '../src/lib/departures'
 
@@ -69,6 +70,20 @@ describe('mergeTrips', () => {
     const merged = mergeTrips([train('12:06')], [train('12:06', 'R13', 3)])
     expect(merged).toHaveLength(1)
     expect(merged[0].expectedDeparture).toEqual(utc('12:09'))
+  })
+})
+
+describe('shouldResetSelection', () => {
+  it('keeps the place in the list after a short break', () => {
+    expect(shouldResetSelection(utc('12:29'), utc('12:00'))).toBe(false)
+  })
+
+  it('goes back to the first departure after 30 minutes or more', () => {
+    expect(shouldResetSelection(utc('12:30'), utc('12:00'))).toBe(true)
+  })
+
+  it('goes back to the first departure when the break is unknown', () => {
+    expect(shouldResetSelection(utc('12:00'), null)).toBe(true)
   })
 })
 
