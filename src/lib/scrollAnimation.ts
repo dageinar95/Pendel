@@ -13,6 +13,25 @@ import { quadOut } from 'svelte/easing'
 export const SCROLL_MS = 450
 /** Corner rounding of the main card, so the growing card keeps round corners. */
 const CARD_RADIUS = '1.25rem'
+/** Height of a row (TripRow.svelte), which a main card that is left shrinks into. */
+export const ROW_HEIGHT_REM = 4.5
+/**
+ * How long the main card that is left takes to shrink into its row. A little
+ * slower than the scroll itself, so the collapse is easy to follow.
+ */
+export const COLLAPSE_MS = 550
+
+/**
+ * How much the content of a main card that is left shrinks: as much as its
+ * height shrinks (card height -> row height), so the shrinking content always
+ * fits the shrinking card. Never above 1 (a card is never smaller than a row).
+ */
+export function collapseScale(cardHeight: number, rowHeight: number): number {
+  if (cardHeight <= 0) {
+    return 1
+  }
+  return Math.min(rowHeight / cardHeight, 1)
+}
 
 /** Old and new position of an entry, as the browser measured them. */
 interface Positions {

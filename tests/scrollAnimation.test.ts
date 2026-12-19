@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scrollFrame } from '../src/lib/scrollAnimation'
+import { collapseScale, scrollFrame } from '../src/lib/scrollAnimation'
 
 describe('scrollFrame', () => {
   it('starts at the old position and ends at the new one', () => {
@@ -18,5 +18,16 @@ describe('scrollFrame', () => {
 
   it('hides nothing for an entry that did not grow', () => {
     expect(scrollFrame(-72, 0, 0.5).clipBottom).toBe(0)
+  })
+})
+
+describe('collapseScale', () => {
+  it('shrinks the content as much as the card shrinks', () => {
+    expect(collapseScale(288, 72)).toBe(0.25) // a 288 px card into a 72 px row
+  })
+
+  it('never grows the content', () => {
+    expect(collapseScale(60, 72)).toBe(1)
+    expect(collapseScale(0, 72)).toBe(1)
   })
 })

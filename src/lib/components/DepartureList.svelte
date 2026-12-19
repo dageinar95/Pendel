@@ -7,7 +7,7 @@
   import type { Trip } from '../entur'
   import { tripKey } from '../departures'
   import { tick } from '../haptics'
-  import { SCROLL_MS, scrollStep } from '../scrollAnimation'
+  import { COLLAPSE_MS, collapseScale, ROW_HEIGHT_REM, SCROLL_MS, scrollStep } from '../scrollAnimation'
   import {
     anchorAfterStep,
     clampIndex,
@@ -51,6 +51,7 @@
   // People who turned on "Reduce Motion" in the phone's accessibility settings get no animation.
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const scrollMs = reduceMotion ? 0 : SCROLL_MS
+  const collapseMs = reduceMotion ? 0 : COLLAPSE_MS
 
   // --- Moving the selection -------------------------------------------------
 
@@ -68,8 +69,56 @@
     if (index === selectedIndex) {
       return
     }
+    startCollapse()
     onselect(index)
     tick()
+  }
+
+  // --- The main card collapsing into its row ------------------------------------
+  // When the selection moves on, the card that was the main card becomes a row
+  // at once. To show it shrinking into that row, a copy of the card (a "ghost")
+  // is drawn on top of the row for a moment: its background shrinks to row
+  // height while its content shrinks along and fades, and the row fades in
+  // over it. The ghost is plain state, so going back simply stops drawing it.
+
+  interface Ghost {
+    id: number // tells ghosts apart, so a new one always starts its animation afresh
+    key: string // tripKey of the departure that was the main card
+    height: number // the card's height when it was left, in pixels
+    scale: number // how small its content gets (see collapseScale)
+  }
+
+  let ghosts = $state<Ghost[]>([])
+  let nextGhostId = 0
+  // The main card's element (bind:this in the markup); null while none is drawn.
+  let mainCardElement = $state<HTMLElement | null>(null)
+
+  /** Starts a ghost for the main card that is about to be left. */
+  function startCollapse() {
+    const card = mainCardElement
+    const trip = trips[selectedIndex]
+    if (collapseMs === 0 || card === null || trip === undefined) {
+      return // no animation (Reduce Motion), or nothing to collapse
+    }
+    // A fast drag can take several steps before the screen is redrawn. Only the
+    // card actually on screen collapses, not departures that were skipped over.
+    if (card.dataset.key !== tripKey(trip)) {
+      return
+    }
+    const height = card.getBoundingClientRect().height
+    // rem -> px: 1rem is the root element's font size.
+    const rowHeight = ROW_HEIGHT_REM * parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const ghost: Ghost = { id: nextGhostId++, key: tripKey(trip), height, scale: collapseScale(height, rowHeight) }
+    // At most one ghost per departure: a new one replaces an older one.
+    ghosts = [...ghosts.filter((other) => other.key !== ghost.key), ghost]
+    setTimeout(() => {
+      ghosts = ghosts.filter((other) => other.id !== ghost.id)
+    }, collapseMs)
+  }
+
+  /** The ghost to draw over the row for `key`, if its collapse is still running. */
+  function ghostFor(key: string): Ghost | undefined {
+    return ghosts.find((ghost) => ghost.key === key)
   }
 
   // --- Dragging ---------------------------------------------------------------
@@ -168,18 +217,43 @@
     class="track"
     class:has-hidden-row={hasHiddenRow}
     style:transform="translateY({pullOffset}px)"
+    style:--collapse-ms="{collapseMs}ms"
   >
     <!-- (item.key) tells Svelte which entry is which. On each step, animate:scrollStep
          slides every entry from its old place to its new one (see scrollAnimation.ts). -->
     {#each shown as item (item.key)}
-      <div role="listitem" animate:scrollStep={{ duration: scrollMs }}>
+      <div class="item" role="listitem" animate:scrollStep={{ duration: scrollMs }}>
         {#if item.index === selectedIndex}
-          <TripCard {from} {to} trip={item.trip} {now} {onsettings} />
+          <!-- data-key: which departure this card shows, checked by startCollapse. -->
+          <div bind:this={mainCardElement} data-key={item.key}>
+            <TripCard {from} {to} trip={item.trip} {now} {onsettings} />
+          </div>
           {#if item.index < trips.length - 1}
             <h2>Senere avganger</h2>
           {/if}
         {:else}
-          <TripRow trip={item.trip} {now} onselect={() => selectRow(item.index)} />
+          {@const ghost = ghostFor(item.key)}
+          <!-- While this row's departure was just the main card, it fades in over the ghost. -->
+          <div class="row-wrap" class:arriving={ghost !== undefined}>
+            <TripRow trip={item.trip} {now} onselect={() => selectRow(item.index)} />
+          </div>
+          {#if ghost}
+            <!-- {#key} redraws the ghost when a new one replaces it, so its animation
+                 starts over. inert + aria-hidden: only a picture, never tapped or read. -->
+            {#key ghost.id}
+              <div
+                class="ghost"
+                inert
+                aria-hidden="true"
+                style:--from-height="{ghost.height}px"
+                style:--scale={ghost.scale}
+              >
+                <div class="ghost-content">
+                  <TripCard {from} {to} trip={item.trip} {now} {onsettings} />
+                </div>
+              </div>
+            {/key}
+          {/if}
         {/if}
       </div>
     {/each}
@@ -210,6 +284,93 @@
      height is fixed in TripRow.svelte (4.5rem) for this to line up. */
   .track.has-hidden-row {
     margin-top: -5rem; /* 4.5rem row + 0.5rem gap */
+  }
+
+  /* position: relative makes the item the frame the ghost is placed in.
+     z-index: 0 makes each item its own layer, drawn in list order, so a later
+     entry is always drawn over an earlier one, and a ghost that reaches into
+     the entries below it goes under them. */
+  .item {
+    position: relative;
+    z-index: 0;
+  }
+
+  /* --- The collapsing main card (see "ghost" in the script) --------------------
+     All parts take --collapse-ms. The shrinking uses the same ease-out curve as
+     the scroll (Svelte's quadOut written as a CSS curve). */
+
+  /* Lies over the row, from the item's top edge; its height goes from the card's
+     to the row's. overflow: hidden keeps the content inside its rounded corners. */
+  .ghost {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    overflow: hidden;
+    pointer-events: none;
+    background: var(--surface);
+    border-radius: 1.25rem;
+    animation: ghost-shrink var(--collapse-ms) cubic-bezier(0.5, 1, 0.89, 1) forwards;
+  }
+
+  @keyframes ghost-shrink {
+    from {
+      height: var(--from-height);
+    }
+    to {
+      height: 4.5rem; /* the row's height (TripRow.svelte) */
+      border-radius: 0.875rem; /* the row's corners */
+    }
+  }
+
+  /* The card's content shrinks evenly (no squashing) towards the top centre, as
+     much as the ghost's height shrinks, and fades out on the way. Two animations
+     at once, separated by a comma: the shrink eased, the fade at an even pace. */
+  .ghost-content {
+    transform-origin: top center;
+    animation:
+      ghost-content-shrink var(--collapse-ms) cubic-bezier(0.5, 1, 0.89, 1) forwards,
+      ghost-content-fade var(--collapse-ms) linear forwards;
+  }
+
+  @keyframes ghost-content-shrink {
+    from {
+      transform: scale(1);
+    }
+    to {
+      transform: scale(var(--scale));
+    }
+  }
+
+  @keyframes ghost-content-fade {
+    0%,
+    25% {
+      opacity: 1;
+    }
+    85%,
+    100% {
+      opacity: 0;
+    }
+  }
+
+  /* The row is drawn above the ghost (z-index 2 over 1) and fades in during the
+     second half, so at the end it simply covers the ghost, which has the row's
+     size and colour by then. `both` keeps it invisible until it starts. */
+  .row-wrap.arriving {
+    position: relative;
+    z-index: 2;
+    animation: row-fade-in var(--collapse-ms) linear both;
+  }
+
+  @keyframes row-fade-in {
+    0%,
+    40% {
+      opacity: 0;
+    }
+    100% {
+      opacity: 1;
+    }
   }
 
   h2 {

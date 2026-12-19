@@ -31,6 +31,7 @@ Open the app -> instantly see the fastest way from A to B. No buttons, no menus.
 - Widget, if a PWA can provide one.
 - Settings page (details to come).
 - Ideas to consider:
+  - Main card collapse, ideas not yet tried (2026-12-19): fade the card's content out in the first ~0.1 s of a step, then shrink the empty card background to row height while the row's text fades in. Two attempts were rejected: clipping the card from the bottom while fading it over the row (looked like melting), and a copy of the card shrinking into its row (still did not look good, and too complex).
   - ~~"Realistic" trips only (a walking-time buffer, fixed or from location)~~: DROPPED 2026-12-17. The app shows departures from the stop as they are.
 
 ## Open questions / technical notes
