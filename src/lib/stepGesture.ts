@@ -8,10 +8,10 @@
 // Letting go never adds steps (no flick), so you always get exactly the steps
 // you dragged. Tune the constants here to make scrolling faster or slower.
 
-/** Finger movement (in CSS pixels) that moves the selection one departure. About 2.5 cm on an iPhone. */
-export const STEP_PIXELS = 140
-/** How much of the finger's movement the list follows between steps: 0.15 = at most ~20 px, so it feels held back. */
-export const RESISTANCE = 0.15
+/** Finger movement (in CSS pixels) that moves the selection one departure. About 2.1 cm on an iPhone. */
+export const STEP_PIXELS = 120
+/** How much of the finger's movement the list follows between steps: 0.25 = at most ~30 px, so it feels slightly held back. */
+export const RESISTANCE = 0.25
 /** Movement before a touch counts as a drag rather than a tap. */
 export const DRAG_THRESHOLD_PIXELS = 8
 /** Mouse wheel / trackpad scrolling (desktop): this much scroll moves one step. */
