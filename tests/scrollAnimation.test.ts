@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collapseFrame, scrollFrame } from '../src/lib/scrollAnimation'
+import { scrollFrame } from '../src/lib/scrollAnimation'
 
 describe('scrollFrame', () => {
   it('starts at the old position and ends at the new one', () => {
@@ -18,24 +18,5 @@ describe('scrollFrame', () => {
 
   it('hides nothing for an entry that did not grow', () => {
     expect(scrollFrame(-72, 0, 0.5).clipBottom).toBe(0)
-  })
-})
-
-describe('collapseFrame', () => {
-  it('shrinks a card to row size, hiding more from the bottom as it goes', () => {
-    // A 300 px card collapsing into a 72 px row: 228 px hidden at the end.
-    expect(collapseFrame(300, 72, 1).clipBottom).toBe(0) // start: remaining = 1
-    expect(collapseFrame(300, 72, 0.5).clipBottom).toBe(114)
-    expect(collapseFrame(300, 72, 0).clipBottom).toBe(228) // end
-  })
-
-  it('fades out faster than it shrinks', () => {
-    expect(collapseFrame(300, 72, 1).opacity).toBe(1)
-    expect(collapseFrame(300, 72, 0.5).opacity).toBe(0.25)
-    expect(collapseFrame(300, 72, 0).opacity).toBe(0)
-  })
-
-  it('hides nothing if the card is no taller than a row', () => {
-    expect(collapseFrame(60, 72, 0).clipBottom).toBe(0)
   })
 })

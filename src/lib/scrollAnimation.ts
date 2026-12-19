@@ -6,19 +6,13 @@
 // it moves, by revealing it from the top down (clip-path). Without this it
 // would appear at full size at once and cover the rows below it while sliding,
 // which looked like the cards melting into each other.
-//
-// The main card that is left does the opposite: it collapses into its row
-// (collapseCard below), fading out over the row that takes its place.
 import type { AnimationConfig } from 'svelte/animate'
 import { quadOut } from 'svelte/easing'
-import type { TransitionConfig } from 'svelte/transition'
 
 /** How long one step takes, in milliseconds: slow enough to see the list scroll. */
 export const SCROLL_MS = 450
 /** Corner rounding of the main card, so the growing card keeps round corners. */
 const CARD_RADIUS = '1.25rem'
-/** Height of a row (TripRow.svelte), which a collapsing card shrinks to. */
-const ROW_HEIGHT_REM = 4.5
 
 /** Old and new position of an entry, as the browser measured them. */
 interface Positions {
@@ -63,52 +57,6 @@ export function scrollStep(
         return move // not growing: just slide, keeping its own corners
       }
       return move + `clip-path: inset(0 0 ${frame.clipBottom}px 0 round ${CARD_RADIUS});`
-    },
-  }
-}
-
-/**
- * One frame of a collapsing card that is `cardHeight` tall and shrinks to
- * `rowHeight`. `remaining` goes from 1 (start, full card) to 0 (end, row size).
- */
-export function collapseFrame(cardHeight: number, rowHeight: number, remaining: number) {
-  return {
-    // Hide more and more from the bottom, until only the row's height is left.
-    clipBottom: Math.max(cardHeight - rowHeight, 0) * (1 - remaining),
-    // Fade out faster than it shrinks (squared), so the card's big text and the
-    // row's text underneath are seen together only briefly.
-    opacity: remaining * remaining,
-  }
-}
-
-/**
- * Svelte out-transition for the main card when another departure is selected:
- * the card shrinks to row size and fades out, on top of the row that replaces
- * it. It uses the same duration and easing as scrollStep, so it collapses
- * exactly as fast as the entries around it move, and never overlaps them.
- * The card's place must be shared with the row (see .item in DepartureList.svelte).
- */
-export function collapseCard(node: Element, options: { duration?: number } = {}): TransitionConfig {
-  const cardHeight = node.getBoundingClientRect().height
-  // rem -> px: 1rem is the root element's font size.
-  const remPixels = parseFloat(getComputedStyle(document.documentElement).fontSize)
-  const rowHeight = ROW_HEIGHT_REM * remPixels
-  return {
-    duration: options.duration ?? SCROLL_MS,
-    easing: quadOut,
-    // For an out-transition Svelte counts t down from 1 to 0, eased the same way
-    // as scrollStep's `u`, so both stay in step.
-    css: (t) => {
-      const frame = collapseFrame(cardHeight, rowHeight, t)
-      return (
-        // A negative bottom margin as tall as the card: it takes no space, so the
-        // list's layout already is the final one while it collapses.
-        `margin-bottom: -${cardHeight}px;` +
-        // A transform puts it in its own layer, drawn on top of the row.
-        'transform: translateZ(0);' +
-        `clip-path: inset(0 0 ${frame.clipBottom}px 0 round ${CARD_RADIUS});` +
-        `opacity: ${frame.opacity};`
-      )
     },
   }
 }

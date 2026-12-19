@@ -7,7 +7,7 @@
   import type { Trip } from '../entur'
   import { tripKey } from '../departures'
   import { tick } from '../haptics'
-  import { collapseCard, SCROLL_MS, scrollStep } from '../scrollAnimation'
+  import { SCROLL_MS, scrollStep } from '../scrollAnimation'
   import {
     anchorAfterStep,
     clampIndex,
@@ -172,16 +172,12 @@
     <!-- (item.key) tells Svelte which entry is which. On each step, animate:scrollStep
          slides every entry from its old place to its new one (see scrollAnimation.ts). -->
     {#each shown as item (item.key)}
-      <div class="item" role="listitem" animate:scrollStep={{ duration: scrollMs }}>
+      <div role="listitem" animate:scrollStep={{ duration: scrollMs }}>
         {#if item.index === selectedIndex}
-          <!-- out:collapseCard runs when this stops being the main card: it shrinks
-               into the row that replaces it and fades out (see scrollAnimation.ts). -->
-          <div out:collapseCard={{ duration: scrollMs }}>
-            <TripCard {from} {to} trip={item.trip} {now} {onsettings} />
-            {#if item.index < trips.length - 1}
-              <h2>Senere avganger</h2>
-            {/if}
-          </div>
+          <TripCard {from} {to} trip={item.trip} {now} {onsettings} />
+          {#if item.index < trips.length - 1}
+            <h2>Senere avganger</h2>
+          {/if}
         {:else}
           <TripRow trip={item.trip} {now} onselect={() => selectRow(item.index)} />
         {/if}
@@ -214,21 +210,6 @@
      height is fixed in TripRow.svelte (4.5rem) for this to line up. */
   .track.has-hidden-row {
     margin-top: -5rem; /* 4.5rem row + 0.5rem gap */
-  }
-
-  /* Each entry is a grid with a single cell, and everything in it goes in that
-     cell. Normally that's just the card or the row, but while a card collapses
-     both are there at once, and this lays the card over the row (in either
-     order) instead of stacking them. */
-  .item {
-    display: grid;
-  }
-
-  /* :global(...) because the row's own element is inside TripRow, out of this
-     component's style scope; `> *` means "every direct child". */
-  .item > :global(*) {
-    grid-area: 1 / 1; /* row 1, column 1: the one cell */
-    align-self: start; /* keep its own height, don't stretch to the cell */
   }
 
   h2 {
